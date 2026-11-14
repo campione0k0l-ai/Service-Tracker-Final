@@ -367,6 +367,8 @@ const PERMS=[
  ['services.delete','Eliminar servicios','Servicios'],
  ['catalog.view','Ver almacén, precios e inventario','Almacén'],
  ['catalog.edit','Editar almacén, precios e inventario','Almacén'],
+ ['sales.view','Ver las ventas de repuestos','Ventas'],
+ ['sales.create','Registrar ventas de repuestos (descuenta el almacén y emite factura)','Ventas'],
  ['invoices.view','Ver facturas','Facturas'],
  ['invoices.create','Crear facturas','Facturas'],
  ['invoices.pay','Registrar cobros de facturas','Facturas'],
@@ -385,7 +387,7 @@ const PERMS=[
 ];
 const PRESETS={
  mecanico:['clients.view','services.view','services.create','services.edit','appts.view','reminders.view'],
- recepcion:['clients.view','clients.edit','providers.view','mechanics.view','catalog.view','services.view','services.create','invoices.view','invoices.create','invoices.pay','appts.view','appts.manage','reminders.view','reminders.manage','rate.edit'],
+ recepcion:['clients.view','clients.edit','providers.view','mechanics.view','catalog.view','sales.view','sales.create','services.view','services.create','invoices.view','invoices.create','invoices.pay','appts.view','appts.manage','reminders.view','reminders.manage','rate.edit'],
  gerente:PERMS.map(p=>p[0]).filter(k=>k!=='users.manage'),
  ninguno:[]
 };
@@ -640,7 +642,7 @@ function bootStore(){
 let meId=null;
 const setSession=id=>{meId=id;try{id?sessionStorage.setItem(SKEY,JSON.stringify({s:curShopId,u:id})):sessionStorage.removeItem(SKEY)}catch(e){}};
 const me=()=>{if(meId==='__admin__')return(M.admin&&M.admin.active!==false)?M.admin:null;return S.users.find(u=>u.id===meId&&u.active!==false)||null};
-const modOf=k=>({clients:'clients',providers:'providers',mechanics:'mechanics',services:'services',invoices:'invoices',appts:'appts',reminders:'reminders',finance:'accounting',accounting:'accounting',catalog:'catalog'})[String(k).split('.')[0]];
+const modOf=k=>({clients:'clients',providers:'providers',mechanics:'mechanics',services:'services',invoices:'invoices',appts:'appts',reminders:'reminders',finance:'accounting',accounting:'accounting',catalog:'catalog',sales:'sales'})[String(k).split('.')[0]];
 const moduleOn=m=>!m||!curRec||!curRec.modules||curRec.modules[m]!==false;
 const isAdminUser=u=>!!u&&u===M.admin&&u.id==='__admin__';
 const can=k=>{const u=me();if(!u)return false;if(isAdminUser(u))return true;if(k==='users.manage')return false;if(!moduleOn(modOf(k)))return false;return (u.perms||{})[k]===true};
@@ -731,6 +733,7 @@ const NAV=[
  ['historial','Historial',()=>can('services.view')],
  ['pagados','Servicios pagados',()=>can('invoices.view')],
  ['catalogo','Almacén',()=>can('catalog.view')],
+ ['ventas','Venta de repuestos',()=>can('sales.view')],
  ['facturas','Facturas',()=>can('invoices.view')],
  ['reportes','Reportes',()=>can('reports.view')],
  ['contabilidad','Contabilidad',()=>can('accounting.view')],
@@ -740,7 +743,7 @@ const NAV=[
  ['usuarios','Usuarios y permisos',()=>can('users.manage')],
  ['ajustes','Ajustes',()=>can('settings.edit')||can('users.manage')]
 ];
-const VIEWS={resumen:{f:vResumen},clientes:{f:vClientes},clienteForm:{f:vClienteForm,after:()=>cfKind(false)},proveedores:{f:vProveedores},mecanicos:{f:vMecanicos},reportes:{f:vReportes},catalogo:{f:vCatalogo},presupuestos:{f:vPresupuestos},pagados:{f:vPagados},historial:{f:vHistorial},talleres:{f:vTalleres},suscripciones:{f:vSuscripciones},servicioForm:{f:vServicioForm,after:()=>{updTotals();updKmHint();inspFilter()}},servicios:{f:vServicios},facturas:{f:vFacturas},contabilidad:{f:vContabilidad},citas:{f:vCitas},recordatorios:{f:vRecordatorios},facturacion:{f:vFacturacion},usuarios:{f:vUsuarios},ajustes:{f:vAjustes}};
+const VIEWS={resumen:{f:vResumen},clientes:{f:vClientes},clienteForm:{f:vClienteForm,after:()=>cfKind(false)},proveedores:{f:vProveedores},mecanicos:{f:vMecanicos},reportes:{f:vReportes},catalogo:{f:vCatalogo},ventas:{f:vVentas},presupuestos:{f:vPresupuestos},pagados:{f:vPagados},historial:{f:vHistorial},talleres:{f:vTalleres},suscripciones:{f:vSuscripciones},servicioForm:{f:vServicioForm,after:()=>{updTotals();updKmHint();inspFilter()}},servicios:{f:vServicios},facturas:{f:vFacturas},contabilidad:{f:vContabilidad},citas:{f:vCitas},recordatorios:{f:vRecordatorios},facturacion:{f:vFacturacion},usuarios:{f:vUsuarios},ajustes:{f:vAjustes}};
 function newDraft(o){
   if(o.dup){
     const s0=S.services.find(x=>x.id===o.dup);
@@ -2297,7 +2300,7 @@ function modelInvoice(inv){
   if(inv.ivaRet){tr.push({l:'(-) IVA retenido por el cliente ('+inv.retPct+'%)',u:-inv.ivaRet});tr.push({l:'NETO A COBRAR',u:r2(inv.total-inv.ivaRet),bold:1})}
   const pairs=[['Nombre o razón social',c.name],[c.idType||'Identificación',c.idNum],['Domicilio',c.address||'—'],['Teléfono',c.phone||'—']];
   if(c.email)pairs.push(['Correo',c.email]);
-  pairs.push(['Vehículo',v.desc+' · Placa '+v.plate],['Serial de carrocería',v.vin||'—'],['Kilometraje',v.km?num(v.km).toLocaleString('es-VE')+' km':'—']);
+  if(!inv.sale)pairs.push(['Vehículo',v.desc+' · Placa '+v.plate],['Serial de carrocería',v.vin||'—'],['Kilometraje',v.km?num(v.km).toLocaleString('es-VE')+' km':'—']);
   const b=[{t:'head',left,right}];
   if(inv.status==='anulada')b.push({t:'p',text:'*** DOCUMENTO ANULADO ***',bold:1,size:11});
   b.push({t:'kv',title:'Datos del adquirente',pairs},{t:'space',h:4},{t:'table',cols,rows,nobs:!showBs},{t:'totals',rate:showBs?r:0,rows:tr});
@@ -2408,6 +2411,8 @@ function normalizeUsers(e){
   us.forEach(u=>{
     if(u.role==='admin'){u.role='custom';u.perms=Object.fromEntries(PERMS.map(p=>[p[0],true]))}
     if(u.perms&&u.perms['users.manage'])delete u.perms['users.manage'];
+    if(u.perms&&u.perms['sales.view']===undefined)u.perms['sales.view']=u.perms['invoices.view']===true;
+    if(u.perms&&u.perms['sales.create']===undefined)u.perms['sales.create']=u.perms['invoices.create']===true;
   });
   return e;
 }
@@ -2859,7 +2864,7 @@ function receiptTotals(inv){
 }
 function receiptKv(inv){
   const s=S.services.find(x=>x.id===inv.serviceId),pays=inv.payments||[],last=pays.length?pays.map(p=>p.date).sort().pop():inv.date;
-  return [['Cliente',inv.client.name],[inv.client.idType||'Identificación',inv.client.idNum],['Vehículo',inv.veh.desc+' · Placa '+inv.veh.plate],['Servicio',s?docNo(s)+(s.desc?' · '+s.desc:''):'—'],['Factura N°',inv.number],['N° de control',inv.control],['Fecha de factura',fmtFull(inv.date)],['Último pago',fmtFull(last)]];
+  return [['Cliente',inv.client.name],[inv.client.idType||'Identificación',inv.client.idNum],...(inv.sale?[['Concepto','Venta de repuestos']]:[['Vehículo',inv.veh.desc+' · Placa '+inv.veh.plate],['Servicio',s?docNo(s)+(s.desc?' · '+s.desc:''):'—']]),['Factura N°',inv.number],['N° de control',inv.control],['Fecha de factura',fmtFull(inv.date)],['Último pago',fmtFull(last)]];
 }
 const RC_HEAD=['Fecha','Método','Moneda','Monto recibido','Tasa (Bs./US$)','Equivalente US$','Referencia'];
 const RC_TYPES=['t','t','t','x','x','M','t'];
@@ -2968,7 +2973,7 @@ function waGeneric(cfg){
 function firstName(c){return c?(cKind(c)==='empresa'?(c.first||''):String(c.first||'').split(' ')[0]):''}
 function receiptMsg(inv,s){
   const c=s?vOwner(veh(s.vehicleId)):null,nm=c?firstName(c):(inv.client.kind==='empresa'?inv.client.name:String(inv.client.name).split(' ')[0]);
-  return 'Hola '+nm+', te escribimos de '+S.shop.name+'. Confirmamos que recibimos tu pago de '+money(invPaid(inv))+(num(inv.rate)?' (≈ '+bsAt(invPaid(inv),inv.rate)+')':'')+' por el servicio de tu '+inv.veh.desc+' (placa '+inv.veh.plate+'), factura N° '+inv.number+'. Te adjuntamos el comprobante de pago en PDF.\n¡Gracias por tu confianza!';
+  return 'Hola '+nm+', te escribimos de '+S.shop.name+'. Confirmamos que recibimos tu pago de '+money(invPaid(inv))+(num(inv.rate)?' (≈ '+bsAt(invPaid(inv),inv.rate)+')':'')+(inv.sale?' por tu compra de repuestos, factura N° ':' por el servicio de tu '+inv.veh.desc+' (placa '+inv.veh.plate+'), factura N° ')+inv.number+'. Te adjuntamos el comprobante de pago en PDF.\n¡Gracias por tu confianza!';
 }
 function notifyPaid(sid){
   const s=S.services.find(x=>x.id===sid);if(!s)return;
@@ -2989,7 +2994,7 @@ function notifyDebt(sid){
 }
 
 /* ---------- Talleres (cada uno con su código, sus datos y sus usuarios) ---------- */
-const MODULES=[['clients','Clientes y vehículos'],['providers','Proveedores'],['mechanics','Mecánicos'],['services','Servicios, presupuestos y reportes'],['invoices','Facturas, cobros y servicios pagados'],['accounting','Contabilidad y ganancias'],['catalog','Almacén e inventario'],['appts','Citas'],['reminders','Recordatorios']];
+const MODULES=[['clients','Clientes y vehículos'],['providers','Proveedores'],['mechanics','Mecánicos'],['services','Servicios, presupuestos y reportes'],['invoices','Facturas, cobros y servicios pagados'],['accounting','Contabilidad y ganancias'],['catalog','Almacén e inventario'],['sales','Venta de repuestos'],['appts','Citas'],['reminders','Recordatorios']];
 const shopDataOf=r=>r.id===curShopId?S:loadShopData(r.id);
 function statsOf(d){
   const mth=today().slice(0,7),live=(d.invoices||[]).filter(i=>i.status!=='anulada'),lg=(d.log||[])[0];
@@ -4424,6 +4429,100 @@ function svcRows(){
   }).join('');
 }
 
+/* ---------- Venta de repuestos (mostrador) ----------
+   Una venta descuenta el almacén, emite una factura numerada igual que las de servicio (marcada sale:true)
+   y puede cobrarse al contado en el momento o quedar a crédito. Al anular la factura, los repuestos regresan al almacén. */
+const SALE_IN='width:100%;box-sizing:border-box;padding:7px 8px;border:1px solid #c9d3e3;border-radius:6px;font:inherit';
+const saleRowHTML=()=>`<tr><td><input class="sd" list="saleParts" placeholder="Escribe o elige un repuesto" autocomplete="off" style="${SALE_IN}"></td><td class="num"><input class="sq" type="number" min="0" step="any" value="1" inputmode="decimal" style="${SALE_IN};min-width:64px"></td><td class="num"><input class="sp" type="number" min="0" step="any" inputmode="decimal" ${can('services.prices')?'':'readonly title="Solo se usa el precio del almacén"'} style="${SALE_IN};min-width:84px"></td><td class="num st">—</td><td><button type="button" class="btn sm danger" data-act="saleDelRow" aria-label="Quitar línea">×</button></td></tr>`;
+function saleItems(){
+  const o=[];
+  $$('#saleRows tr').forEach(tr=>{
+    const d=(tr.querySelector('.sd').value||'').trim(),q=num(tr.querySelector('.sq').value),pr=num(tr.querySelector('.sp').value);
+    if(!d&&!pr)return;o.push({desc:d,qty:q,price:pr});
+  });
+  return o;
+}
+function saleCalc(){
+  const f=$('#mf'),box=$('#salePrev');if(!f||!box)return;
+  $$('#saleRows tr').forEach(tr=>{const q=num(tr.querySelector('.sq').value),pr=num(tr.querySelector('.sp').value);tr.querySelector('.st').textContent=(q>0&&pr>0)?money(q*pr):'—'});
+  const L=S.inv,items=saleItems().filter(i=>i.qty>0&&i.price>0);
+  const cc=calcInv(items,f.elements.ivaApply.checked,L.ivaRate,f.elements.igtfApply.checked,L.igtfRate);
+  box.innerHTML=`<div class="totals" style="margin-left:auto"><div><span>Base imponible</span><b>${bi(cc.base)}</b></div>${cc.iva?`<div><span>IVA (${esc(num(L.ivaRate))}%)</span><b>${bi(cc.iva)}</b></div>`:''}${cc.igtf?`<div><span>IGTF (${esc(num(L.igtfRate))}%)</span><b>${bi(cc.igtf)}</b></div>`:''}<div class="big"><span>Total</span><b>${bi(cc.total)}</b></div></div>`;
+}
+function saleNew(){
+  if(!need('sales.create'))return;
+  const L=S.inv;
+  if(!L.legalName||!L.rif){toast('Completa los datos de facturación (razón social y RIF) antes de vender');if(can('invoice.settings')){closeDlg();go('facturacion')}return}
+  if(!curRate()){toast('Define la tasa del día para poder vender');if(can('rate.edit')){closeDlg();rateModal()}return}
+  const cl=S.clients.slice().sort((a,b)=>cName(a).localeCompare(cName(b)));
+  const parts=Object.keys(S.catalog.parts).sort((a,b)=>a.localeCompare(b));
+  modal('Nueva venta de repuestos',
+   `<datalist id="saleParts">${parts.map(n=>{const it=S.catalog.parts[n];return `<option value="${esc(n)}" label="${esc(money(it.price)+(stockTracked(it)?' · stock '+fHrs(it.stock):''))}"></option>`}).join('')}</datalist>`+
+   sel('Cliente','client',[['','Cliente de mostrador (sin ficha)']].concat(cl.map(c=>[c.id,cName(c)+(c.idNum?' · '+c.idNum:'')])),'','full')+
+   fld('Nombre (si es de mostrador)','cname','','text','autocomplete="off" placeholder="Opcional"')+
+   fld('Cédula o RIF (opcional)','cid','','text','autocomplete="off"')+
+   `<div class="full"><table class="det"><thead><tr><th>Repuesto</th><th class="num">Cant.</th><th class="num">Precio US$</th><th class="num">Total</th><th></th></tr></thead><tbody id="saleRows">${saleRowHTML()}</tbody></table><button type="button" class="btn sm" data-act="saleAddRow" style="margin-top:8px">+ Agregar repuesto</button></div>`+
+   chk('Aplicar IVA ('+esc(num(L.ivaRate))+'%)','ivaApply',L.ivaDefault!==false)+chk('Pago en divisas: aplicar IGTF ('+esc(num(L.igtfRate))+'%)','igtfApply',false)+
+   chk('Retener IVA (solo si el cliente es agente de retención)','retApply',false,'full')+
+   sel('Condición de pago','cond',[['Contado','Contado (cobrar ahora)'],['Crédito','Crédito (queda por cobrar)']],'Contado')+fld('Días de crédito (si aplica)','days',15,'number','min="0"')+
+   sel('Método de pago (si es contado)','method',PAY_METHODS.map(m=>[m,m]),'Efectivo USD')+fld('Referencia (opcional)','ref','','text','autocomplete="off"')+
+   `<div class="full" id="salePrev"></div>`+ta('Observaciones (opcional)','notes','','full'),
+   {wide:true,saveLabel:'Emitir factura',onSave:fd=>{
+     const items0=saleItems();
+     if(!items0.length)return toast('Agrega al menos un repuesto'),false;
+     for(const it of items0){
+       if(!it.desc)return toast('Cada línea necesita el nombre del repuesto'),false;
+       if(!(it.qty>0))return toast('Revisa la cantidad de «'+it.desc+'»'),false;
+       if(!(it.price>0))return toast('Escribe el precio de «'+it.desc+'»'),false;
+     }
+     if(!can('services.prices'))for(const it of items0){const c0=S.catalog.parts[it.desc];if(!c0||Math.abs(num(c0.price)-it.price)>0.001)return toast('Solo puedes vender repuestos del almacén, con su precio'),false}
+     const used={};items0.forEach(it=>{used[it.desc]=r2((used[it.desc]||0)+it.qty)});
+     for(const n of Object.keys(used)){const c0=S.catalog.parts[n];if(stockTracked(c0)&&num(c0.stock)<used[n]-1e-9)return toast('Stock insuficiente de «'+n+'»: hay '+fHrs(c0.stock)),false}
+     if(L.ctrlTo&&num(L.nextCtrl)>num(L.ctrlTo))return toast('Se agotó el rango de números de control autorizado. Actualízalo en Datos de facturación.'),false;
+     const c=fd.client?S.clients.find(x=>x.id===fd.client):null;
+     const client=c?{name:cName(c),idType:c.idType,idNum:c.idNum,address:c.address||'',phone:(c.phones||[])[0]||'',email:c.email||'',kind:cKind(c)}:{name:(fd.cname||'').trim()||'Cliente de mostrador',idType:'Cédula de identidad',idNum:(fd.cid||'').trim(),address:'',phone:'',email:'',kind:'persona'};
+     const items=items0.map(it=>{const c0=S.catalog.parts[it.desc];return {kind:'Repuestos',desc:it.desc,qty:it.qty,price:it.price,cost:c0?num(c0.cost):0}});
+     const ivaApply=!!fd.ivaApply,igtfApply=!!fd.igtfApply,cc=calcInv(items,ivaApply,L.ivaRate,igtfApply,L.igtfRate);
+     const retPct=c?(num(c.retPct)||75):75,retApply=!!fd.retApply&&!!c&&ivaApply&&cc.iva>0,ivaRet=retApply?r2(cc.iva*retPct/100):0;
+     const legal=JSON.parse(JSON.stringify(L));delete legal.logo;const re=rateEntry(),cond=fd.cond==='Crédito'?'Crédito':'Contado';
+     const inv={id:uid(),number:(L.invPrefix||'')+String(num(L.nextInv)).padStart(6,'0'),control:(L.ctrlPrefix||'')+String(num(L.nextCtrl)).padStart(6,'0'),
+       date:today(),serviceId:null,sale:true,
+       client,veh:{plate:'',desc:'Venta de repuestos',vin:'',km:0},
+       items,ivaApply,ivaRate:num(L.ivaRate),igtfApply,igtfRate:num(L.igtfRate),base:cc.base,iva:cc.iva,igtf:cc.igtf,total:cc.total,retApply,retPct:retApply?retPct:0,ivaRet,
+       rate:curRate(),rateDate:re.date,cond,days:cond==='Crédito'?num(fd.days):0,notes:(fd.notes||'').trim(),status:'emitida',payments:[],legal,
+       cost:r2(sum(items,i=>i.qty*i.cost)),stockUsed:used};
+     const neto=r2(cc.total-ivaRet);
+     if(cond==='Contado'&&neto>0)inv.payments.push({id:uid(),date:today(),method:fd.method||'Efectivo USD',cur:'USD',amt:neto,rate:0,usd:neto,ref:(fd.ref||'').trim()});
+     Object.keys(used).forEach(n=>{const c0=S.catalog.parts[n];if(stockTracked(c0))c0.stock=r2(num(c0.stock)-used[n])});
+     L.nextInv=num(L.nextInv)+1;L.nextCtrl=num(L.nextCtrl)+1;
+     S.invoices.push(inv);
+     const low=Object.keys(used).filter(n=>lowStock(S.catalog.parts[n]));
+     logAct('Vendió repuestos · factura '+inv.number+' · '+client.name);
+     toast('Venta registrada: factura N° '+inv.number+(cond==='Contado'?' (cobrada)':' (a crédito)')+(low.length?'. Stock bajo: '+low.join(', '):''));
+     setTimeout(()=>invDetail(inv.id),0);
+   }});
+  const f=$('#mf');
+  f.addEventListener('input',e=>{
+    const t=e.target;
+    if(t.classList&&t.classList.contains('sd')){const it=S.catalog.parts[t.value.trim()];if(it){const pr=t.closest('tr').querySelector('.sp');pr.value=num(it.price)}}
+    saleCalc();
+  });
+  f.addEventListener('change',saleCalc);
+  saleCalc();
+}
+function saleRestoreStock(inv){
+  Object.keys(inv.stockUsed||{}).forEach(n=>{const it=S.catalog.parts[n];if(stockTracked(it))it.stock=r2(num(it.stock)+num(inv.stockUsed[n]))});
+}
+function vVentas(){
+  const all=S.invoices.filter(i=>i.sale).sort((a,b)=>a.number<b.number?1:-1),ok=all.filter(i=>i.status!=='anulada');
+  const t=today(),mes=t.slice(0,7),hoy=ok.filter(i=>i.date===t),mm=ok.filter(i=>(i.date||'').slice(0,7)===mes);
+  let h=head('Venta de repuestos',all.length+(all.length===1?' venta registrada':' ventas registradas')+' · descuentan el almacén y emiten factura',can('sales.create')?'<button class="btn primary" data-act="saleNew">Nueva venta</button>':'');
+  h+=`<div class="kv"><span>Ventas de hoy<b>${hoy.length}</b></span><span>Vendido hoy<b>${both(sum(hoy,i=>i.base))}</b></span><span>Vendido en el mes<b>${both(sum(mm,i=>i.base))}</b></span>${can('finance.view')?`<span>Ganancia del mes (est.)<b>${both(sum(mm,i=>i.base-num(i.cost)))}</b></span>`:''}</div>`;
+  h+='<section class="panel"><div class="tablewrap"><table><thead><tr><th>Factura</th><th>Fecha</th><th>Cliente</th><th>Repuestos</th><th class="num">Total</th><th class="num">Saldo</th><th>Estado</th></tr></thead><tbody>'+
+   (all.length?all.slice(0,200).map(i=>{const st=invStatus(i);return `<tr class="click" data-act="invDetail" data-id="${i.id}"><td><b>${esc(i.number)}</b></td><td>${esc(fmtDate(i.date))}</td><td>${esc(i.client.name)}</td><td>${esc(i.items.map(x=>x.qty+' × '+x.desc).join(', '))}</td><td class="num"><b>${esc(money(i.total))}</b></td><td class="num">${st==='anulada'?'—':both(invSaldo(i))}</td><td><span class="tag ${st}">${stLabel[st]}</span></td></tr>`}).join(''):'<tr><td colspan="7" class="empty">Aún no hay ventas. Pulsa «Nueva venta» para registrar la primera.</td></tr>')+
+   '</tbody></table></div></section>';
+  return h;
+}
 /* ---------- Facturas ---------- */
 function invItems(s){
   const it=[];
@@ -4491,7 +4590,7 @@ function invoiceHTML(inv){
   return `<div class="inv">${inv.status==='anulada'?'<div class="inv-void">ANULADA</div>':inv.proforma?'<div class="inv-void" style="font-size:68px">PREFACTURA</div>':''}
    <div class="inv-h"><div class="inv-who">${L.logo?`<img src="${esc(L.logo)}" alt="Logo">`:''}<div><b>${esc(L.legalName||'')}</b>${L.tradeName&&L.tradeName!==L.legalName?`<div>${esc(L.tradeName)}</div>`:''}<div>RIF: ${esc(L.rif||'')}</div><div>${esc(L.address||'')}</div><div>${esc([L.phones,L.email].filter(Boolean).join(' · '))}</div>${L.activity?`<div>${esc(L.activity)}</div>`:''}</div></div>
     <div class="inv-no"><div class="inv-title">${esc(L.docTitle||'FACTURA')}</div><div><b>N°:</b> ${esc(inv.number)}</div><div><b>N° de control:</b> ${esc(inv.control)}</div><div><b>Fecha de emisión:</b> ${esc(fmtFull(inv.date))}</div></div></div>
-   <div class="inv-box"><div class="w"><b>Datos del adquirente</b></div><div><b>Nombre o razón social:</b> ${esc(c.name)}</div><div><b>${esc(c.idType)}:</b> ${esc(c.idNum)}</div><div class="w"><b>Domicilio:</b> ${esc(c.address||'—')}</div><div><b>Teléfono:</b> ${esc(c.phone||'—')}${c.email?' · '+esc(c.email):''}</div><div><b>Vehículo:</b> ${esc(v.desc)} · Placa ${esc(v.plate)}</div><div><b>Serial de carrocería:</b> ${esc(v.vin||'—')}</div><div><b>Kilometraje:</b> ${v.km?esc(num(v.km).toLocaleString('es-VE'))+' km':'—'}</div></div>
+   <div class="inv-box"><div class="w"><b>Datos del adquirente</b></div><div><b>Nombre o razón social:</b> ${esc(c.name)}</div><div><b>${esc(c.idType)}:</b> ${esc(c.idNum||'—')}</div><div class="w"><b>Domicilio:</b> ${esc(c.address||'—')}</div><div><b>Teléfono:</b> ${esc(c.phone||'—')}${c.email?' · '+esc(c.email):''}</div>${inv.sale?'':`<div><b>Vehículo:</b> ${esc(v.desc)} · Placa ${esc(v.plate)}</div><div><b>Serial de carrocería:</b> ${esc(v.vin||'—')}</div><div><b>Kilometraje:</b> ${v.km?esc(num(v.km).toLocaleString('es-VE'))+' km':'—'}</div>`}</div>
    <table><thead><tr><th style="text-align:left">Descripción</th><th>Cant.</th><th>Precio unit. (US$)</th><th>Total (US$)</th>${showBs?'<th>Total (Bs.)</th>':''}</tr></thead><tbody>${rows}</tbody></table>
    <div class="inv-tot"><div><span>${inv.ivaApply?'Base imponible':'Monto exento'}</span><span>${esc(money(inv.base))}${showBs?' · '+esc(bsAt(inv.base,r)):''}</span></div>${inv.ivaApply?`<div><span>IVA (${esc(inv.ivaRate)}%)</span><span>${esc(money(inv.iva))}${showBs?' · '+esc(bsAt(inv.iva,r)):''}</span></div>`:''}${inv.igtf?`<div><span>IGTF (${esc(inv.igtfRate)}%)</span><span>${esc(money(inv.igtf))}${showBs?' · '+esc(bsAt(inv.igtf,r)):''}</span></div>`:''}<div class="g"><span>TOTAL</span><span>${esc(money(inv.total))}</span></div>${showBs?`<div class="g"><span>TOTAL Bs.</span><span>${esc(bsAt(inv.total,r))}</span></div>`:''}${inv.ivaRet?`<div><span>(−) IVA retenido por el cliente (${esc(inv.retPct)}%)</span><span>-${esc(money(inv.ivaRet))}${showBs?' · '+esc(bsAt(inv.ivaRet,r)):''}</span></div><div class="g"><span>NETO A COBRAR</span><span>${esc(money(r2(inv.total-inv.ivaRet)))}${showBs?' · '+esc(bsAt(inv.total-inv.ivaRet,r)):''}</span></div>`:''}</div>
    ${r>0?`<div class="inv-note"><b>Tasa de cambio:</b> Bs. ${esc(fmtRate(r))} por US$ 1 (vigente al ${esc(fmtFull(inv.rateDate))})</div>`:''}
@@ -4501,7 +4600,7 @@ function invoiceHTML(inv){
 }
 function vFacturas(){
   const pend=S.services.filter(s=>s.status==='terminado'&&!invoiceOf(s.id)).sort((a,b)=>a.date<b.date?1:-1);
-  let h=head('Facturas',S.invoices.length+' emitidas · se crean desde un servicio terminado','<button class="btn" data-act="exportList" data-k="facturas">Exportar a Excel</button>');
+  let h=head('Facturas',S.invoices.length+' emitidas · se crean desde un servicio terminado o una venta de repuestos','<button class="btn" data-act="exportList" data-k="facturas">Exportar a Excel</button>');
   if(pend.length&&can('invoices.create'))h+=`<section class="panel sec"><h3>Servicios terminados sin facturar (${pend.length})</h3><div class="list">${pend.slice(0,6).map(s=>{const v=veh(s.vehicleId);return `<div class="row">${plate(v)}<div class="grow"><div class="t">${esc(s.desc||'Servicio')}</div><div class="s">${esc(cName(vOwner(v)))} · ${esc(fmtDate(s.date))}</div></div><b>${both(totals(s).total)}</b><button class="btn sm primary" data-act="invForm" data-id="${s.id}">Crear factura</button></div>`}).join('')}</div>${pend.length>6?`<div class="hint" style="margin-top:8px">Y ${pend.length-6} más en Servicios.</div>`:''}</section>`;
   h+=`<div class="toolbar">${chipsHTML([['todas','Todas'],['pendiente','Pendientes'],['parcial','Pago parcial'],['pagada','Pagadas'],['anulada','Anuladas']],invFilter,'invFilter','f')}<input type="search" id="iq" placeholder="Buscar por N°, control, cliente o placa" value="${esc(iquery)}" aria-label="Buscar facturas"></div>`;
   h+=`<section class="panel"><div class="tablewrap"><table><thead><tr><th>N°</th><th>Fecha</th><th>Cliente</th><th class="num">Total</th><th class="num">Saldo</th><th>Estado</th></tr></thead><tbody id="invBody">${invRows()}</tbody></table></div></section>`;
@@ -4514,7 +4613,7 @@ function invRows(){
     return !q||[i.number,i.control,i.client.name,i.client.idNum,i.veh.plate].join(' ').toLowerCase().includes(q);
   }).sort((a,b)=>a.number<b.number?1:-1);
   if(!a.length)return '<tr><td colspan="6" class="empty">No hay facturas con este filtro.</td></tr>';
-  return a.map(i=>{const st=invStatus(i);return `<tr class="click" data-act="invDetail" data-id="${i.id}"><td><b>${esc(i.number)}</b><div class="hint">Control ${esc(i.control)}</div></td><td>${esc(fmtDate(i.date))}</td><td>${esc(i.client.name)}<div class="hint">${esc(i.veh.plate)}</div></td><td class="num"><b>${esc(money(i.total))}</b><small class="bs">${esc(bsAt(i.total,i.rate))}</small></td><td class="num">${st==='anulada'?'—':both(invSaldo(i))}</td><td><span class="tag ${st}">${stLabel[st]}</span></td></tr>`}).join('');
+  return a.map(i=>{const st=invStatus(i);return `<tr class="click" data-act="invDetail" data-id="${i.id}"><td><b>${esc(i.number)}</b><div class="hint">Control ${esc(i.control)}</div></td><td>${esc(fmtDate(i.date))}</td><td>${esc(i.client.name)}<div class="hint">${esc(i.sale?'Venta de repuestos':i.veh.plate)}</div></td><td class="num"><b>${esc(money(i.total))}</b><small class="bs">${esc(bsAt(i.total,i.rate))}</small></td><td class="num">${st==='anulada'?'—':both(invSaldo(i))}</td><td><span class="tag ${st}">${stLabel[st]}</span></td></tr>`}).join('');
 }
 function invDetail(id){
   const inv=S.invoices.find(x=>x.id===id);if(!inv)return;
@@ -4557,6 +4656,8 @@ function acData(p){
   const [a,b]=periodRange(p),inR=d=>d>=a&&d<=b;
   const svcs=S.services.filter(s=>s.status==='terminado'&&inR(s.date)),T=svcs.map(totals);
   const d={n:svcs.length,ing:sum(T,t=>t.total),labor:sum(T,t=>t.labor),parts:sum(T,t=>t.parts),tot:sum(T,t=>t.tot),cparts:sum(T,t=>t.cparts),ctot:sum(T,t=>t.ctot)};
+  const sl=S.invoices.filter(i=>i.sale&&i.status!=='anulada'&&inR(i.date));
+  d.ns=sl.length;d.ing+=sum(sl,i=>num(i.base));d.parts+=sum(sl,i=>num(i.base));d.cparts+=sum(sl,i=>num(i.cost));
   d.gross=d.ing-d.cparts-d.ctot;
   d.exps=S.expenses.filter(e=>inR(e.date)).sort((x,y)=>x.date<y.date?1:-1);
   d.opex=sum(d.exps,e=>num(e.amount));d.net=d.gross-d.opex;d.margin=d.ing?d.net/d.ing*100:0;
@@ -4916,7 +5017,7 @@ const A={
   subHow:()=>modal('Cómo suscribirte',billingInfoHTML()||'<div class="full empty">El administrador aún no configuró los datos de pago. Comunícate con él para activar tu suscripción.</div>',CLOUD?{extra:'<button type="button" class="btn primary" data-act="payReport">Ya pagué: reportar mi pago</button>'}:undefined),
   hideCodeNotice:()=>{M.codeNotice=false;saveMaster();render()},
   shopNew:()=>shopModal(),shopPerms:d=>shopModal(d.id),
-  legal:d=>legalModal(d.k),payReport:()=>payReportModal(),payRefresh:()=>payRefresh(),payVerify:d=>payVerifyModal(d.id),payReject:d=>payRejectModal(d.id),
+  legal:d=>legalModal(d.k),saleNew:()=>saleNew(),saleAddRow:()=>{const b=$('#saleRows');if(b){b.insertAdjacentHTML('beforeend',saleRowHTML());saleCalc()}},saleDelRow:(d,el)=>{const b=$('#saleRows');if(!b)return;if(b.rows.length>1)el.closest('tr').remove();else $$('#saleRows input').forEach(i=>{i.value=i.classList.contains('sq')?1:''});saleCalc()},payReport:()=>payReportModal(),payRefresh:()=>payRefresh(),payVerify:d=>payVerifyModal(d.id),payReject:d=>payRejectModal(d.id),
   shopsRefresh:async()=>{try{const n=await cloudRefreshShops();render();toast(n?('Se encontraron '+n+(n===1?' taller nuevo':' talleres nuevos')):'La lista está al día ('+M.shops.length+(M.shops.length===1?' taller)':' talleres)'))}catch(e){toast('No se pudo actualizar la lista: '+cloudErr(e))}},
   shopEnter:d=>shopEnter(d.id),shopUsers:d=>shopEnter(d.id,'usuarios'),
   shopDel:d=>shopDelModal(d.id),shopDelGo:d=>shopDelGo(d.id),
@@ -5093,7 +5194,7 @@ const A={
   voidInv:async d=>{
     if(!need('invoices.void'))return;const inv=S.invoices.find(x=>x.id===d.id);if(!inv)return;
     if((inv.payments||[]).length)return toast('Quita primero los cobros registrados para anular la factura');
-    if(await ask('¿Anular la factura N° '+inv.number+'? No se elimina: queda registrada como anulada y el servicio puede volver a facturarse.','Anular')){inv.status='anulada';inv.voidDate=today();logAct('Anuló la factura '+inv.number);save();render();invDetail(inv.id);toast('Factura anulada')}
+    if(await ask('¿Anular la factura N° '+inv.number+'? No se elimina: queda registrada como anulada'+(inv.sale?' y los repuestos vendidos regresan al almacén.':' y el servicio puede volver a facturarse.'),'Anular')){inv.status='anulada';inv.voidDate=today();if(inv.sale&&!inv.stockRestored){saleRestoreStock(inv);inv.stockRestored=true}logAct('Anuló la factura '+inv.number);save();render();invDetail(inv.id);toast('Factura anulada'+(inv.sale?'; repuestos devueltos al almacén':''))}
   },
   acTab:d=>{acTab=d.t;render()},
   acPeriod:d=>{acPeriod=d.p;render()},
