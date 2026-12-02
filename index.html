@@ -369,6 +369,9 @@ const PERMS=[
  ['catalog.edit','Editar almacén, precios e inventario','Almacén'],
  ['sales.view','Ver las ventas de repuestos','Ventas'],
  ['sales.create','Registrar ventas de repuestos (descuenta el almacén y emite factura)','Ventas'],
+ ['purchases.view','Ver compras, reposición y TOT','Compras'],
+ ['purchases.create','Registrar compras de repuestos y TOT (aumenta el almacén)','Compras'],
+ ['purchases.pay','Registrar pagos a proveedores desde Compras','Compras'],
  ['invoices.view','Ver facturas','Facturas'],
  ['invoices.create','Crear facturas','Facturas'],
  ['invoices.pay','Registrar cobros de facturas','Facturas'],
@@ -413,7 +416,7 @@ function defPackages(){return [
  {id:uid(),name:'Cambio de pastillas delanteras',labor:[{desc:'Cambio de pastillas de freno',price:30,hours:1.5}],parts:[{desc:'Pastillas de freno (juego)',qty:1,price:35,cost:24}]},
  {id:uid(),name:'Afinación básica',labor:[{desc:'Afinación',price:60,hours:3}],parts:[{desc:'Bujía',qty:4,price:5,cost:3},{desc:'Filtro de aire',qty:1,price:10,cost:6}]}
 ]}
-function empty(){return {shop:{name:'Mi taller',cur:'$',show:'both'},users:[],clients:[],vehicles:[],services:[],appts:[],reminders:[],catalog:defCatalog(),packages:defPackages(),seq:{q:0,o:0},log:[],providers:[],mechanics:[],invoices:[],expenses:[],rates:[],inv:defInv()}}
+function empty(){return {shop:{name:'Mi taller',cur:'$',show:'both'},users:[],clients:[],vehicles:[],services:[],appts:[],reminders:[],catalog:defCatalog(),packages:defPackages(),seq:{q:0,o:0},log:[],providers:[],mechanics:[],invoices:[],expenses:[],purchases:[],rates:[],inv:defInv()}}
 function demo(){
   const d={clients:[],vehicles:[],services:[],appts:[],reminders:[],providers:[],mechanics:[],invoices:[],expenses:[]};
   const P=[
@@ -642,7 +645,7 @@ function bootStore(){
 let meId=null;
 const setSession=id=>{meId=id;try{id?sessionStorage.setItem(SKEY,JSON.stringify({s:curShopId,u:id})):sessionStorage.removeItem(SKEY)}catch(e){}};
 const me=()=>{if(meId==='__admin__')return(M.admin&&M.admin.active!==false)?M.admin:null;return S.users.find(u=>u.id===meId&&u.active!==false)||null};
-const modOf=k=>({clients:'clients',providers:'providers',mechanics:'mechanics',services:'services',invoices:'invoices',appts:'appts',reminders:'reminders',finance:'accounting',accounting:'accounting',catalog:'catalog',sales:'sales'})[String(k).split('.')[0]];
+const modOf=k=>({clients:'clients',providers:'providers',mechanics:'mechanics',services:'services',invoices:'invoices',appts:'appts',reminders:'reminders',finance:'accounting',accounting:'accounting',catalog:'catalog',sales:'sales',purchases:'purchases'})[String(k).split('.')[0]];
 const moduleOn=m=>!m||!curRec||!curRec.modules||curRec.modules[m]!==false;
 const isAdminUser=u=>!!u&&u===M.admin&&u.id==='__admin__';
 const can=k=>{const u=me();if(!u)return false;if(isAdminUser(u))return true;if(k==='users.manage')return false;if(!moduleOn(modOf(k)))return false;return (u.perms||{})[k]===true};
@@ -714,6 +717,7 @@ function payables(){
   const out=[];
   S.services.forEach(s=>(s.tot||[]).forEach(t=>{if(num(t.cost)>0&&!t.paid)out.push({kind:'tot',sid:s.id,lid:t.id,date:s.date,due:'',provId:t.providerId,desc:t.desc||'TOT',amount:num(t.cost),ref:'Servicio '+(veh(s.vehicleId)?veh(s.vehicleId).plate:'')})}));
   S.expenses.forEach(e=>{if(!e.paid)out.push({kind:'exp',id:e.id,date:e.date,due:e.due||'',provId:e.providerId,desc:e.desc||e.category,amount:num(e.amount),ref:e.category})});
+  (S.purchases||[]).forEach(q=>{if(q.status==='activa'&&!q.paid)out.push({kind:'pur',id:q.id,date:q.date,due:q.due||'',provId:q.providerId,desc:'Compra '+q.num+(q.docNo?' · Fact. '+q.docNo:''),amount:num(q.total),ref:'Compra de repuestos'})});
   return out.sort((a,b)=>(a.due||a.date)<(b.due||b.date)?-1:1);
 }
 
@@ -734,6 +738,7 @@ const NAV=[
  ['pagados','Servicios pagados',()=>can('invoices.view')],
  ['catalogo','Almacén',()=>can('catalog.view')],
  ['ventas','Venta de repuestos',()=>can('sales.view')],
+ ['compras','Compras',()=>can('purchases.view')],
  ['facturas','Facturas',()=>can('invoices.view')],
  ['reportes','Reportes',()=>can('reports.view')],
  ['contabilidad','Contabilidad',()=>can('accounting.view')],
@@ -743,7 +748,7 @@ const NAV=[
  ['usuarios','Usuarios y permisos',()=>can('users.manage')],
  ['ajustes','Ajustes',()=>can('settings.edit')||can('users.manage')]
 ];
-const VIEWS={resumen:{f:vResumen},clientes:{f:vClientes},clienteForm:{f:vClienteForm,after:()=>cfKind(false)},proveedores:{f:vProveedores},mecanicos:{f:vMecanicos},reportes:{f:vReportes},catalogo:{f:vCatalogo},ventas:{f:vVentas},presupuestos:{f:vPresupuestos},pagados:{f:vPagados},historial:{f:vHistorial},talleres:{f:vTalleres},suscripciones:{f:vSuscripciones},servicioForm:{f:vServicioForm,after:()=>{updTotals();updKmHint();inspFilter()}},servicios:{f:vServicios},facturas:{f:vFacturas},contabilidad:{f:vContabilidad},citas:{f:vCitas},recordatorios:{f:vRecordatorios},facturacion:{f:vFacturacion},usuarios:{f:vUsuarios},ajustes:{f:vAjustes}};
+const VIEWS={resumen:{f:vResumen},clientes:{f:vClientes},clienteForm:{f:vClienteForm,after:()=>cfKind(false)},proveedores:{f:vProveedores},mecanicos:{f:vMecanicos},reportes:{f:vReportes},catalogo:{f:vCatalogo},ventas:{f:vVentas},compras:{f:vCompras},presupuestos:{f:vPresupuestos},pagados:{f:vPagados},historial:{f:vHistorial},talleres:{f:vTalleres},suscripciones:{f:vSuscripciones},servicioForm:{f:vServicioForm,after:()=>{updTotals();updKmHint();inspFilter()}},servicios:{f:vServicios},facturas:{f:vFacturas},contabilidad:{f:vContabilidad},citas:{f:vCitas},recordatorios:{f:vRecordatorios},facturacion:{f:vFacturacion},usuarios:{f:vUsuarios},ajustes:{f:vAjustes}};
 function newDraft(o){
   if(o.dup){
     const s0=S.services.find(x=>x.id===o.dup);
@@ -2413,6 +2418,9 @@ function normalizeUsers(e){
     if(u.perms&&u.perms['users.manage'])delete u.perms['users.manage'];
     if(u.perms&&u.perms['sales.view']===undefined)u.perms['sales.view']=u.perms['invoices.view']===true;
     if(u.perms&&u.perms['sales.create']===undefined)u.perms['sales.create']=u.perms['invoices.create']===true;
+    if(u.perms&&u.perms['purchases.view']===undefined)u.perms['purchases.view']=u.perms['catalog.edit']===true;
+    if(u.perms&&u.perms['purchases.create']===undefined)u.perms['purchases.create']=u.perms['catalog.edit']===true;
+    if(u.perms&&u.perms['purchases.pay']===undefined)u.perms['purchases.pay']=u.perms['accounting.manage']===true;
   });
   return e;
 }
@@ -2641,6 +2649,16 @@ function exportList(kind){
     const r2=[H(['Servicio de mano de obra','Precio (US$)','Horas estándar'])];
     Object.keys(S.catalog.labor).sort((a,b)=>a.localeCompare(b,'es')).forEach(n=>{const i=labInfo(n);r2.push([n,M(i.price),{v:i.hours,s:3}])});
     sheets=[{name:'Repuestos',rows:r1,widths:[36,14,14,12,10,28]},{name:'Mano de obra',rows:r2,widths:[40,14,16]}];
+  }else if(kind==='compras'){
+    const r1=[H(['N° compra','Fecha','Proveedor','RIF','N° factura del proveedor','Base (US$)','IVA (US$)','Total (US$)','Condición','Vence','Estado','Fecha de pago','Método de pago','Referencia de pago'])],r2=[H(['N° compra','Fecha','Proveedor','N° factura','Repuesto','Cantidad','Costo unit. (US$)','Subtotal (US$)'])];
+    (S.purchases||[]).slice().sort((a,b)=>a.num<b.num?1:-1).forEach(q=>{const pv=prov(q.providerId)||{},x=q.status==='anulada';
+      r1.push([q.num,fmtFull(q.date),pv.name||'',pv.rif||'',q.docNo||'',M(x?0:q.base),M(x?0:q.iva),M(x?0:q.total),q.cond,q.due?fmtFull(q.due):'',PUR_LBL[purState(q)],q.paidDate?fmtFull(q.paidDate):'',q.method||'',q.payRef||'']);
+      (q.items||[]).forEach(i=>r2.push([q.num,fmtFull(q.date),pv.name||'',q.docNo||'',i.desc,num(i.qty),M(i.cost),M(x?0:i.qty*i.cost)]))});
+    sheets=[{name:'Compras',rows:r1,widths:[10,12,30,16,18,12,12,12,12,12,12,14,16,18]},{name:'Detalle',rows:r2,widths:[10,12,30,16,36,10,14,14]}];file='compras-'+today()+'.xlsx';
+  }else if(kind==='tot'){
+    const rows=[H(['Fecha','Servicio','Placa','Cliente','Trabajo TOT','Proveedor','Costo (US$)','Precio (US$)','Margen (US$)','Pago','Recepción'])];
+    totList().forEach(({s,t})=>{const v=veh(s.vehicleId)||{};rows.push([fmtFull(s.date),docNo(s),v.plate||'',cName(vOwner(v)),t.desc||'',(prov(t.providerId)||{}).name||'',M(t.cost),M(t.price),M(num(t.price)-num(t.cost)),t.paid?'Pagado':(num(t.cost)>0?'Por pagar':'—'),t.rcvDate?'Recibido '+fmtFull(t.rcvDate):'Pendiente']);});
+    sheets=[{name:'TOT',rows,widths:[12,14,10,28,36,26,12,12,12,12,18]}];file='tot-'+today()+'.xlsx';
   }else if(kind==='facturas'){
     const rows=[H(['N° factura','N° control','Fecha','Cliente','RIF / CI','Placa','Base (US$)','IVA (US$)','IVA retenido (US$)','IGTF (US$)','Total (US$)','Total (Bs.)','Cobrado (US$)','Saldo (US$)','Estado'])];
     S.invoices.slice().sort((a,b)=>a.number<b.number?-1:1).forEach(i=>{const x=i.status==='anulada';rows.push([i.number,i.control,fmtFull(i.date),i.client.name,i.client.idNum,i.veh.plate,M(x?0:i.base),M(x?0:i.iva),M(x?0:i.ivaRet),M(x?0:i.igtf),M(x?0:i.total),M(x?0:i.total*num(i.rate)),M(invPaid(i)),M(x?0:Math.max(0,invSaldo(i))),stLabel[invStatus(i)]])});
@@ -2994,7 +3012,7 @@ function notifyDebt(sid){
 }
 
 /* ---------- Talleres (cada uno con su código, sus datos y sus usuarios) ---------- */
-const MODULES=[['clients','Clientes y vehículos'],['providers','Proveedores'],['mechanics','Mecánicos'],['services','Servicios, presupuestos y reportes'],['invoices','Facturas, cobros y servicios pagados'],['accounting','Contabilidad y ganancias'],['catalog','Almacén e inventario'],['sales','Venta de repuestos'],['appts','Citas'],['reminders','Recordatorios']];
+const MODULES=[['clients','Clientes y vehículos'],['providers','Proveedores'],['mechanics','Mecánicos'],['services','Servicios, presupuestos y reportes'],['invoices','Facturas, cobros y servicios pagados'],['accounting','Contabilidad y ganancias'],['catalog','Almacén e inventario'],['sales','Venta de repuestos'],['purchases','Compras y TOT'],['appts','Citas'],['reminders','Recordatorios']];
 const shopDataOf=r=>r.id===curShopId?S:loadShopData(r.id);
 function statsOf(d){
   const mth=today().slice(0,7),live=(d.invoices||[]).filter(i=>i.status!=='anulada'),lg=(d.log||[])[0];
@@ -4222,6 +4240,7 @@ function provPay(id){
   let paid=0;
   S.services.forEach(s=>(s.tot||[]).forEach(t=>{if(t.providerId===id&&t.paid)paid+=num(t.cost)}));
   S.expenses.forEach(e=>{if(e.providerId===id&&e.paid)paid+=num(e.amount)});
+  (S.purchases||[]).forEach(q=>{if(q.providerId===id&&q.status==='activa'&&q.paid)paid+=num(q.total)});
   return {pend,paid};
 }
 function vProveedores(){
@@ -4272,7 +4291,7 @@ function partRow(p){p=p||{};return `<div class="line prt rowx"><input class="ld"
 function totRow(t){
   t=t||{};const fin=can('finance.view');
   const opts=provOpts().map(o=>`<option value="${esc(o[0])}"${o[0]===(t.providerId||'')?' selected':''}>${esc(o[1])}</option>`).join('');
-  return `<div class="line tot rowx" data-lid="${esc(t.id||uid())}" data-pd="${esc(t.paidDate||'')}" data-pm="${esc(t.method||'')}" data-pr="${esc(t.ref||'')}"><input class="ld" placeholder="Ej. Rectificación de cabezote" value="${esc(t.desc||'')}" aria-label="Trabajo realizado por terceros"><select class="tp" aria-label="Proveedor o taller">${opts}</select>${fin?`<input class="tc" type="number" min="0" step="0.01" placeholder="Costo" value="${esc(t.cost==null?'':t.cost)}" ${priceRO()?'readonly':''} aria-label="Costo del TOT">`:`<span><input class="tc" type="hidden" value="${esc(t.cost==null?'':t.cost)}"></span>`}<div class="pc"><input class="lp" type="number" min="0" step="0.01" placeholder="Precio" value="${esc(t.price==null?'':t.price)}" ${priceRO()?'readonly title="No tienes permiso para modificar precios"':''} aria-label="Precio al cliente en dólares"><small class="bs lbs">${esc(rowBs(t.price))}</small></div>${fin?`<label class="chk"><input type="checkbox" class="tpaid" ${t.paid?'checked':''}><span>Pagado</span></label>`:`<span style="visibility:hidden"><input type="checkbox" class="tpaid" ${t.paid?'checked':''}></span>`}<button type="button" class="btn sm danger" data-act="rmLine">Quitar</button></div>`;
+  return `<div class="line tot rowx" data-lid="${esc(t.id||uid())}" data-pd="${esc(t.paidDate||'')}" data-pm="${esc(t.method||'')}" data-pr="${esc(t.ref||'')}" data-rv="${esc(t.rcvDate||'')}"><input class="ld" placeholder="Ej. Rectificación de cabezote" value="${esc(t.desc||'')}" aria-label="Trabajo realizado por terceros"><select class="tp" aria-label="Proveedor o taller">${opts}</select>${fin?`<input class="tc" type="number" min="0" step="0.01" placeholder="Costo" value="${esc(t.cost==null?'':t.cost)}" ${priceRO()?'readonly':''} aria-label="Costo del TOT">`:`<span><input class="tc" type="hidden" value="${esc(t.cost==null?'':t.cost)}"></span>`}<div class="pc"><input class="lp" type="number" min="0" step="0.01" placeholder="Precio" value="${esc(t.price==null?'':t.price)}" ${priceRO()?'readonly title="No tienes permiso para modificar precios"':''} aria-label="Precio al cliente en dólares"><small class="bs lbs">${esc(rowBs(t.price))}</small></div>${fin?`<label class="chk"><input type="checkbox" class="tpaid" ${t.paid?'checked':''}><span>Pagado</span></label>`:`<span style="visibility:hidden"><input type="checkbox" class="tpaid" ${t.paid?'checked':''}></span>`}<button type="button" class="btn sm danger" data-act="rmLine">Quitar</button></div>`;
 }
 function kmHintHTML(){
   const v=sd&&sd.vehicleId?veh(sd.vehicleId):null;
@@ -4330,7 +4349,7 @@ function collectLines(raw){
   const form=$('#sf');
   let labor=$$('.line.lab',form).map(r=>({desc:$('.ld',r).value.trim(),mechanicId:$('.lm',r).value,hours:num($('.lhrs',r).value),price:num($('.lp',r).value)}));
   let parts=$$('.line.prt',form).map(r=>({desc:$('.ld',r).value.trim(),qty:num($('.lq',r).value),price:num($('.lp',r).value),cost:num($('.lc',r).value)}));
-  let tot=$$('.line.tot',form).map(r=>{const paid=$('.tpaid',r).checked;return {id:r.dataset.lid,desc:$('.ld',r).value.trim(),providerId:$('.tp',r).value,cost:num($('.tc',r).value),price:num($('.lp',r).value),paid,paidDate:paid?(r.dataset.pd||today()):'',method:r.dataset.pm||'',ref:r.dataset.pr||''}});
+  let tot=$$('.line.tot',form).map(r=>{const paid=$('.tpaid',r).checked;return {id:r.dataset.lid,desc:$('.ld',r).value.trim(),providerId:$('.tp',r).value,cost:num($('.tc',r).value),price:num($('.lp',r).value),paid,paidDate:paid?(r.dataset.pd||today()):'',method:r.dataset.pm||'',ref:r.dataset.pr||'',rcvDate:r.dataset.rv||''}});
   if(!raw){labor=labor.filter(l=>l.desc||l.price||l.hours);parts=parts.filter(p=>p.desc||p.price);tot=tot.filter(t=>t.desc||t.price||t.cost)}
   return {labor,parts,tot};
 }
@@ -4523,6 +4542,236 @@ function vVentas(){
    '</tbody></table></div></section>';
   return h;
 }
+/* ---------- Compras de repuestos y TOT ----------
+   Una compra aumenta el almacén (y puede actualizar costo y proveedor habitual), se paga al contado o queda por pagar
+   (entra a Cuentas por pagar) y suma IVA crédito. Las compras de inventario NO son un gasto: el costo se refleja al vender/usar el repuesto. */
+let buyTab='compras',buyQ='',buySt='todas',buyProv='',totQ='',totSt='todos',totProv='';
+const PUR_LBL={anulada:'Anulada',pagada:'Pagada',vencida:'Vencida',porpagar:'Por pagar'};
+const PUR_TAG={anulada:'anulada',pagada:'pagada',vencida:'vencido',porpagar:'proceso'};
+const purNum=n=>'C-'+String(n).padStart(4,'0');
+const purState=q=>q.status==='anulada'?'anulada':(q.paid?'pagada':(q.due&&daysUntil(q.due)<0?'vencida':'porpagar'));
+const plusDays=(d,n)=>{const x=parse(d);x.setDate(x.getDate()+num(n));return ymd(x)};
+const provName=id=>(prov(id)||{}).name||'Sin proveedor';
+function purLast(desc){
+  let b=null;
+  (S.purchases||[]).forEach(q=>{if(q.status!=='activa')return;(q.items||[]).forEach(i=>{if(i.desc===desc&&(!b||q.date>b.date||(q.date===b.date&&q.num>b.num)))b={date:q.date,cost:num(i.cost),prov:q.providerId}})});
+  return b;
+}
+const buyRowHTML=it=>{it=it||{};return `<tr><td><input class="bd" list="buyParts" value="${esc(it.desc||'')}" placeholder="Repuesto (escribe o elige)" autocomplete="off" style="${SALE_IN}"><div class="hint bh" style="min-height:0"></div></td><td class="num"><input class="bq" type="number" min="0" step="any" value="${esc(it.qty==null?1:it.qty)}" inputmode="decimal" style="${SALE_IN};min-width:64px"></td><td class="num"><input class="bc" type="number" min="0" step="any" value="${esc(it.cost==null?'':it.cost)}" inputmode="decimal" style="${SALE_IN};min-width:84px"></td><td class="num"><input class="bp" type="number" min="0" step="any" value="${esc(it.price==null?'':it.price)}" placeholder="opcional" inputmode="decimal" style="${SALE_IN};min-width:84px"></td><td class="num bt">—</td><td><button type="button" class="btn sm danger" data-act="buyDelRow" aria-label="Quitar línea">×</button></td></tr>`};
+function buyItems(){
+  const o=[];
+  $$('#buyRows tr').forEach(tr=>{
+    const d=(tr.querySelector('.bd').value||'').trim(),q=num(tr.querySelector('.bq').value),c=num(tr.querySelector('.bc').value),pr=num(tr.querySelector('.bp').value);
+    if(!d&&!c&&!pr)return;o.push({desc:d,qty:q,cost:c,price:pr});
+  });
+  return o;
+}
+function buyHint(tr){
+  const d=(tr.querySelector('.bd').value||'').trim(),c=S.catalog.parts[d],h=tr.querySelector('.bh');if(!h)return;
+  if(!d){h.textContent='';return}
+  if(!c){h.textContent='Repuesto nuevo: se agregará al almacén (indica su precio de venta).';return}
+  const last=purLast(d),prev=last?last.cost:num(c.cost),cur=num(tr.querySelector('.bc').value);
+  let t='Costo anterior '+money(prev)+(stockTracked(c)?' · stock '+fHrs(c.stock):' · sin control de inventario');
+  if(cur>0&&prev>0&&Math.abs(cur-prev)/prev>0.0001){const pc=(cur-prev)/prev*100;t+=' · '+(pc>0?'▲ +':'▼ ')+pc.toFixed(1)+'% vs. anterior'}
+  const pr=num(tr.querySelector('.bp').value)||num(c.price);if(cur>0&&pr>0)t+=' · margen '+Math.round((pr-cur)/pr*100)+'%';
+  h.textContent=t;
+}
+function buyCalc(){
+  const f=$('#mf'),box=$('#buyPrev');if(!f||!box)return;
+  let base=0;
+  $$('#buyRows tr').forEach(tr=>{const q=num(tr.querySelector('.bq').value),c=num(tr.querySelector('.bc').value);tr.querySelector('.bt').textContent=(q>0&&c>0)?money(q*c):'—';if(q>0&&c>0)base+=q*c;buyHint(tr)});
+  base=r2(base);const rate=num(S.inv.ivaRate)||16,iva=f.elements.ivaApply.checked?r2(base*rate/100):0;
+  box.innerHTML=`<div class="totals" style="margin-left:auto"><div><span>Base</span><b>${bi(base)}</b></div>${iva?`<div><span>IVA (${esc(rate)}%)</span><b>${bi(iva)}</b></div>`:''}<div class="big"><span>Total</span><b>${bi(r2(base+iva))}</b></div></div>`;
+}
+function buyNew(pre){
+  if(!need('purchases.create'))return;
+  pre=pre||{};
+  if(!S.providers.length){toast('Primero registra un proveedor');closeDlg();go('proveedores');return}
+  const parts=Object.keys(S.catalog.parts).sort((a,b)=>a.localeCompare(b,'es')),L=S.inv;
+  const items=(pre.items&&pre.items.length)?pre.items:[{}];
+  modal(pre.dup?'Repetir compra':'Nueva compra de repuestos',
+   `<datalist id="buyParts">${parts.map(n=>{const it=S.catalog.parts[n];return `<option value="${esc(n)}" label="${esc('costo '+money(it.cost)+(stockTracked(it)?' · stock '+fHrs(it.stock):''))}"></option>`}).join('')}</datalist>`+
+   sel('Proveedor','prov',[['','Selecciona el proveedor…']].concat(S.providers.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).map(x=>[x.id,x.name])),pre.providerId||'','full')+
+   fld('Fecha de la compra','date',today(),'date','max="'+today()+'"')+fld('N° de factura o nota del proveedor','docNo',pre.docNo||'','text','autocomplete="off"')+
+   `<div class="full"><table class="det"><thead><tr><th>Repuesto</th><th class="num">Cant.</th><th class="num">Costo unit. US$</th><th class="num">Precio venta US$</th><th class="num">Subtotal</th><th></th></tr></thead><tbody id="buyRows">${items.map(buyRowHTML).join('')}</tbody></table><button type="button" class="btn sm" data-act="buyAddRow" style="margin-top:8px">+ Agregar repuesto</button></div>`+
+   chk('La compra incluye IVA ('+esc(num(L.ivaRate)||16)+'%) — se suma como crédito fiscal','ivaApply',L.ivaDefault!==false,'full')+
+   sel('Condición de pago','cond',[['Contado','Contado (pagada ahora)'],['Crédito','Crédito (queda por pagar)']],'Contado')+fld('Días de crédito (si aplica)','days',15,'number','min="0"')+
+   sel('Método de pago (si es contado)','method',PAY_METHODS.map(m=>[m,m]),'Transferencia')+fld('Referencia del pago (opcional)','ref','','text','autocomplete="off"')+
+   chk('Actualizar costo y proveedor habitual en el almacén','updCost',true,'full')+
+   sel('Cómo calcular el nuevo costo','costMode',[['last','Último costo (el de esta compra)'],['avg','Costo promedio ponderado con el stock actual']],'last','full')+
+   `<div class="full" id="buyPrev"></div>`+ta('Notas (opcional)','notes','','full'),
+   {wide:true,saveLabel:'Registrar compra',onSave:fd=>{
+     const pid=fd.prov;if(!pid||!prov(pid))return toast('Selecciona el proveedor'),false;
+     const items0=buyItems();
+     if(!items0.length)return toast('Agrega al menos un repuesto'),false;
+     for(const it of items0){
+       if(!it.desc)return toast('Cada línea necesita el nombre del repuesto'),false;
+       if(!(it.qty>0))return toast('Revisa la cantidad de «'+it.desc+'»'),false;
+       if(!(it.cost>0))return toast('Escribe el costo de «'+it.desc+'»'),false;
+       if(!S.catalog.parts[it.desc]&&!(it.price>0))return toast('«'+it.desc+'» es nuevo en el almacén: indica su precio de venta'),false;
+     }
+     const date=fd.date||today();if(date>today())return toast('La fecha de la compra no puede ser futura'),false;
+     const docNo=(fd.docNo||'').trim();
+     if(docNo&&S.purchases.some(q=>q.status==='activa'&&q.providerId===pid&&(q.docNo||'').toLowerCase()===docNo.toLowerCase()))return toast('Ya registraste la factura '+docNo+' de este proveedor'),false;
+     const base=r2(sum(items0,i=>i.qty*i.cost)),rate=num(L.ivaRate)||16,iva=fd.ivaApply?r2(base*rate/100):0;
+     const cond=fd.cond==='Crédito'?'Crédito':'Contado',days=num(fd.days);
+     S.seq.c=(S.seq.c||0)+1;
+     const q={id:uid(),num:purNum(S.seq.c),date,providerId:pid,docNo,items:items0.map(i=>({desc:i.desc,qty:i.qty,cost:i.cost})),base,ivaRate:fd.ivaApply?rate:0,iva,total:r2(base+iva),
+       cond,due:cond==='Crédito'?plusDays(date,days):'',paid:cond==='Contado',paidDate:cond==='Contado'?date:'',method:cond==='Contado'?(fd.method||''):'',payRef:cond==='Contado'?(fd.ref||'').trim():'',
+       notes:(fd.notes||'').trim(),status:'activa',stockAdd:{}};
+     const upd=!!fd.updCost,avg=fd.costMode==='avg';
+     items0.forEach(it=>{
+       let c=S.catalog.parts[it.desc];if(!c)c=S.catalog.parts[it.desc]={price:it.price,cost:it.cost};
+       const had=stockTracked(c)?num(c.stock):0;
+       if(upd){c.cost=(avg&&had>0)?r2((had*num(c.cost)+it.qty*it.cost)/(had+it.qty)):it.cost;c.prov=pid}
+       if(it.price>0)c.price=it.price;
+       c.stock=r2(had+it.qty);
+       q.stockAdd[it.desc]=r2((q.stockAdd[it.desc]||0)+it.qty);
+     });
+     S.purchases.push(q);
+     logAct('Registró la compra '+q.num+' · '+provName(pid)+' · '+money(q.total));
+     const neg=Object.keys(q.stockAdd).filter(n=>{const c=S.catalog.parts[n];return num(c.price)>0&&num(c.cost)>=num(c.price)});
+     toast('Compra '+q.num+' registrada: el almacén aumentó'+(cond==='Crédito'?' y quedó por pagar hasta el '+fmtFull(q.due):' (pagada)')+(neg.length?'. ⚠ Revisa el precio de venta de: '+neg.join(', '):''));
+   }});
+  const f=$('#mf');
+  const provTerms=()=>{const pv=prov(f.elements.prov.value);if(!pv||!pv.terms)return;const m=String(pv.terms).match(/\d+/);if(m){f.elements.cond.value='Crédito';f.elements.days.value=m[0]}else if(/contado/i.test(pv.terms))f.elements.cond.value='Contado'};
+  f.addEventListener('input',e=>{
+    const t=e.target;
+    if(t.classList&&t.classList.contains('bd')){const c=S.catalog.parts[t.value.trim()];if(c){const tr=t.closest('tr'),cc=tr.querySelector('.bc'),last=purLast(t.value.trim());if(!cc.value)cc.value=last?last.cost:num(c.cost)||''}}
+    buyCalc();
+  });
+  f.addEventListener('change',e=>{if(e.target.name==='prov'&&!pre.providerId)provTerms();buyCalc()});
+  buyCalc();
+}
+function purDetail(id){
+  const q=S.purchases.find(x=>x.id===id);if(!q)return;
+  const st=purState(q),canPay=can('purchases.pay')||can('accounting.manage');
+  modal('Compra '+q.num+' <span class="tag '+PUR_TAG[st]+'" style="vertical-align:middle">'+PUR_LBL[st]+'</span>',
+   `<div class="full"><div class="kv"><span>Proveedor<b style="font-size:16px">${esc(provName(q.providerId))}</b></span><span>Fecha<b style="font-size:16px">${esc(fmtFull(q.date))}</b></span><span>N° factura<b style="font-size:16px">${esc(q.docNo||'—')}</b></span><span>Condición<b style="font-size:16px">${esc(q.cond)}${q.due&&!q.paid?' · vence '+esc(fmtFull(q.due)):''}</b></span></div>
+   <table class="det" style="margin-top:10px"><thead><tr><th>Repuesto</th><th class="num">Cant.</th><th class="num">Costo unit.</th><th class="num">Subtotal</th></tr></thead><tbody>${(q.items||[]).map(i=>`<tr><td>${esc(i.desc)}</td><td class="num">${esc(num(i.qty))}</td><td class="num">${esc(money(i.cost))}</td><td class="num">${esc(money(i.qty*i.cost))}</td></tr>`).join('')}</tbody></table>
+   <div class="totals" style="margin-left:auto;margin-top:8px"><div><span>Base</span><b>${bi(q.base)}</b></div>${num(q.iva)?`<div><span>IVA (${esc(num(q.ivaRate))}%)</span><b>${bi(q.iva)}</b></div>`:''}<div class="big"><span>Total</span><b>${bi(q.total)}</b></div></div>
+   ${q.paid?`<div class="hint" style="margin-top:8px">Pagada el ${esc(fmtFull(q.paidDate))} · ${esc(q.method||'')}${q.payRef?' · ref. '+esc(q.payRef):''}</div>`:''}${q.notes?`<div class="hint" style="margin-top:6px">Notas: ${esc(q.notes)}</div>`:''}${q.status==='anulada'?`<div class="hint" style="margin-top:6px;color:#b3261e">Anulada el ${esc(fmtFull(q.voidDate||''))}: los repuestos salieron del almacén.</div>`:''}</div>`,
+   {wide:true,extra:(q.status==='activa'&&!q.paid&&canPay?`<button type="button" class="btn primary" data-act="purPay" data-id="${q.id}">Registrar pago</button>`:'')+(can('purchases.create')?`<button type="button" class="btn" data-act="purDup" data-id="${q.id}">Repetir compra</button>`+(q.status==='activa'?`<button type="button" class="btn danger" data-act="purVoid" data-id="${q.id}">Anular</button>`:''):'')});
+}
+async function purVoid(id){
+  if(!need('purchases.create'))return;
+  const q=S.purchases.find(x=>x.id===id);if(!q||q.status!=='activa')return;
+  const bad=Object.keys(q.stockAdd||{}).filter(n=>{const it=S.catalog.parts[n];return stockTracked(it)&&num(it.stock)<num(q.stockAdd[n])-1e-9});
+  if(bad.length)return toast('No se puede anular: ya se usó parte del stock de '+bad.join(', ')+'.');
+  if(!await ask('¿Anular la compra '+q.num+'? Los repuestos salen del almacén'+(q.paid?'. Estaba pagada: recupera ese dinero con el proveedor. El costo del almacén no se revierte.':', se elimina la cuenta por pagar y el costo del almacén no se revierte.'),'Anular compra'))return;
+  Object.keys(q.stockAdd||{}).forEach(n=>{const it=S.catalog.parts[n];if(stockTracked(it))it.stock=r2(num(it.stock)-num(q.stockAdd[n]))});
+  q.status='anulada';q.voidDate=today();
+  logAct('Anuló la compra '+q.num);save();closeDlg();render();toast('Compra anulada; el almacén se ajustó');
+}
+function buySuggest(){
+  const g={};
+  Object.keys(S.catalog.parts).forEach(n=>{const it=S.catalog.parts[n];if(!lowStock(it))return;const k=it.prov&&prov(it.prov)?it.prov:'';(g[k]=g[k]||[]).push({desc:n,stock:num(it.stock),min:num(it.min),qty:Math.max(1,Math.ceil(num(it.min)*2-num(it.stock))),cost:(purLast(n)||{}).cost||num(it.cost),price:num(it.price)})});
+  return g;
+}
+const buySuggCount=()=>Object.keys(S.catalog.parts).filter(n=>lowStock(S.catalog.parts[n])).length;
+function buySuggHTML(){
+  const g=buySuggest(),keys=Object.keys(g).sort((a,b)=>provName(a).localeCompare(provName(b),'es'));
+  if(!keys.length)return '<section class="panel"><div class="empty">Nada por reponer: ningún repuesto con control de inventario está en su nivel mínimo.</div></section>';
+  return '<div class="hint" style="margin:0 0 8px">Repuestos en o bajo su mínimo, agrupados por su proveedor habitual. La cantidad sugerida lleva el stock al doble del mínimo; puedes cambiarla al crear la compra.</div>'+keys.map(k=>{
+    const a=g[k],tot=sum(a,x=>x.qty*x.cost);
+    return `<section class="panel sec"><div class="top" style="margin-bottom:8px"><h3 style="margin:0">${esc(k?provName(k):'Sin proveedor habitual')} <span class="hint">· ${a.length} ${a.length===1?'repuesto':'repuestos'} · est. ${both(tot)}</span></h3><div class="actions" style="margin:0">${can('purchases.create')?`<button class="btn sm primary" data-act="buySugg" data-p="${esc(k)}">Crear compra</button>`:''}<button class="btn sm" data-act="buyCopy" data-p="${esc(k)}">Copiar pedido</button></div></div><div class="tablewrap"><table><thead><tr><th>Repuesto</th><th class="num">Stock</th><th class="num">Mínimo</th><th class="num">Sugerido</th><th class="num">Último costo</th></tr></thead><tbody>${a.map(x=>`<tr><td><b>${esc(x.desc)}</b></td><td class="num">${esc(x.stock)}</td><td class="num">${esc(x.min)}</td><td class="num"><b>${esc(x.qty)}</b></td><td class="num">${esc(money(x.cost))}</td></tr>`).join('')}</tbody></table></div></section>`}).join('');
+}
+function buyRowsHTML(){
+  const t=buyQ.trim().toLowerCase();
+  const a=(S.purchases||[]).filter(q=>{
+    if(buyProv&&q.providerId!==buyProv)return false;
+    const st=purState(q);
+    if(buySt==='porpagar'&&!(st==='porpagar'||st==='vencida'))return false;
+    if(buySt==='vencida'&&st!=='vencida')return false;
+    if(buySt==='pagada'&&st!=='pagada')return false;
+    if(buySt==='anulada'&&st!=='anulada')return false;
+    if(buySt==='todas'&&st==='anulada'&&false)return false;
+    if(t&&!(provName(q.providerId)+' '+q.num+' '+(q.docNo||'')+' '+(q.items||[]).map(i=>i.desc).join(' ')).toLowerCase().includes(t))return false;
+    return true;
+  }).sort((a,b)=>a.num<b.num?1:-1);
+  if(!a.length)return '<tr><td colspan="6" class="empty">'+((S.purchases||[]).length?'Ninguna compra coincide con los filtros.':'Aún no hay compras. Pulsa «Nueva compra» para registrar la primera.')+'</td></tr>';
+  return a.slice(0,300).map(q=>{const st=purState(q);return `<tr class="click" data-act="purDetail" data-id="${q.id}"><td><b>${esc(q.num)}</b><div class="hint">${esc(fmtDate(q.date))}</div></td><td>${esc(provName(q.providerId))}${q.docNo?`<div class="hint">Fact. ${esc(q.docNo)}</div>`:''}</td><td>${esc((q.items||[]).slice(0,3).map(i=>i.qty+' × '+i.desc).join(', '))}${(q.items||[]).length>3?' <span class="hint">+'+((q.items||[]).length-3)+' más</span>':''}</td><td class="num"><b>${esc(money(q.total))}</b></td><td>${q.due&&!q.paid&&q.status==='activa'?esc(fmtDate(q.due)):'—'}</td><td><span class="tag ${PUR_TAG[st]}">${PUR_LBL[st]}</span></td></tr>`}).join('');
+}
+function totList(){
+  const out=[];
+  S.services.forEach(s=>{if(isQuote(s))return;(s.tot||[]).forEach(t=>out.push({s,t}))});
+  return out.sort((a,b)=>a.s.date<b.s.date?1:-1);
+}
+function totRowsHTML(){
+  const q=totQ.trim().toLowerCase(),canPay=can('purchases.pay')||can('accounting.manage'),canRcv=can('purchases.create');
+  const a=totList().filter(({s,t})=>{
+    if(totProv&&t.providerId!==totProv)return false;
+    if(totSt==='porpagar'&&!(num(t.cost)>0&&!t.paid))return false;
+    if(totSt==='pagado'&&!t.paid)return false;
+    if(totSt==='sinrecibir'&&t.rcvDate)return false;
+    if(q){const v=veh(s.vehicleId)||{};if(!((t.desc||'')+' '+provName(t.providerId)+' '+(v.plate||'')+' '+cName(vOwner(v))+' '+docNo(s)).toLowerCase().includes(q))return false}
+    return true;
+  });
+  if(!a.length)return '<tr><td colspan="8" class="empty">No hay trabajos TOT con estos filtros.</td></tr>';
+  return a.slice(0,300).map(({s,t})=>{const v=veh(s.vehicleId)||{},mg=num(t.price)-num(t.cost);
+    return `<tr><td class="click" data-act="svcDetail" data-id="${s.id}"><b>${esc(docNo(s))}</b><div class="hint">${esc(fmtDate(s.date))} · ${esc(v.plate||'')}</div></td><td>${esc(t.desc||'TOT')}</td><td>${esc(provName(t.providerId))}</td><td class="num">${esc(money(t.cost))}</td><td class="num">${esc(money(t.price))}<div class="hint" style="color:${mg<0?'#b3261e':'inherit'}">${mg>=0?'+':''}${esc(money(mg))}</div></td><td>${t.paid?'<span class="tag pagada">Pagado</span>':(num(t.cost)>0?'<span class="tag proceso">Por pagar</span>':'—')}${!t.paid&&num(t.cost)>0&&canPay?` <button class="btn sm" data-act="markPaid" data-k="tot" data-id="${s.id}" data-lid="${esc(t.id||'')}">Pagar</button>`:''}</td><td>${t.rcvDate?`<span class="tag pagada">Recibido</span><div class="hint">${esc(fmtDate(t.rcvDate))}</div>`:(canRcv?`<button class="btn sm" data-act="totRcv" data-sid="${s.id}" data-lid="${esc(t.id||'')}">Marcar recibido</button>`:'<span class="tag proceso">Pendiente</span>')}</td><td class="num">${t.rcvDate&&canRcv?`<button class="btn sm" data-act="totRcv" data-sid="${s.id}" data-lid="${esc(t.id||'')}" title="Deshacer la recepción">↺</button>`:''}</td></tr>`}).join('');
+}
+function totNew(){
+  if(!need('purchases.create'))return;
+  const open=S.services.filter(s=>s.status==='pendiente'||s.status==='proceso').sort((a,b)=>a.date<b.date?1:-1);
+  if(!open.length)return toast('No hay servicios abiertos (pendientes o en proceso) para agregarles un TOT');
+  modal('Ingresar un TOT (trabajo de terceros)',
+   sel('Servicio','sid',open.map(s=>{const v=veh(s.vehicleId)||{};return [s.id,docNo(s)+' · '+(v.plate||'')+' · '+cName(vOwner(v))+(s.desc?' · '+s.desc:'')]}),open[0].id,'full')+
+   fld('Trabajo realizado por terceros','desc','','text','placeholder="Ej. Rectificación de cabezote" autocomplete="off"','full')+
+   sel('Proveedor o taller externo','prov',provOpts(),'','full')+
+   fld('Costo (US$)','cost','','number','min="0" step="0.01"')+(priceRO()?'':fld('Precio al cliente (US$)','price','','number','min="0" step="0.01"'))+
+   chk('Ya lo pagué al proveedor','paid',false,'full'),
+   {saveLabel:'Agregar TOT',onSave:fd=>{
+     const s=S.services.find(x=>x.id===fd.sid),desc=(fd.desc||'').trim();
+     if(!s)return toast('Selecciona el servicio'),false;
+     if(!desc)return toast('Describe el trabajo de terceros'),false;
+     const cost=num(fd.cost),price=priceRO()?0:num(fd.price);
+     if(!(cost>0)&&!(price>0))return toast('Escribe el costo o el precio del TOT'),false;
+     (s.tot=s.tot||[]).push({id:uid(),desc,providerId:fd.prov||'',cost,price,paid:!!fd.paid,paidDate:fd.paid?today():'',method:fd.paid?'Transferencia':'',ref:'',rcvDate:''});
+     logAct('Ingresó un TOT en '+docNo(s)+' · '+desc);
+     toast('TOT agregado a '+docNo(s)+(priceRO()?'. Pide a quien pueda modificar precios que le ponga el precio al cliente.':''));
+   }});
+}
+function totProvSummary(){
+  const m={};
+  totList().forEach(({t})=>{const k=t.providerId||'';const r=m[k]=m[k]||{n:0,cost:0,pend:0};r.n++;r.cost+=num(t.cost);if(!t.paid)r.pend+=num(t.cost)});
+  const ks=Object.keys(m).sort((a,b)=>m[b].cost-m[a].cost);
+  if(!ks.length)return '';
+  return '<section class="panel sec"><h3>Resumen por proveedor</h3><div class="tablewrap"><table><thead><tr><th>Proveedor</th><th class="num">Trabajos</th><th class="num">Costo total</th><th class="num">Por pagar</th></tr></thead><tbody>'+ks.map(k=>`<tr><td>${esc(provName(k))}</td><td class="num">${m[k].n}</td><td class="num">${esc(money(m[k].cost))}</td><td class="num"><b>${esc(money(m[k].pend))}</b></td></tr>`).join('')+'</tbody></table></div></section>';
+}
+function vCompras(){
+  const n=buySuggCount(),tabs=[['compras','Compras'],['reposicion','Reposición'+(n?' ('+n+')':'')],['tot','TOT']];
+  const act=(can('purchases.create')?'<button class="btn primary" data-act="buyNew">Nueva compra</button><button class="btn" data-act="totNew">Ingresar TOT</button>':'')+(buyTab==='tot'?'<button class="btn" data-act="exportList" data-k="tot">Exportar a Excel</button>':(buyTab==='compras'?'<button class="btn" data-act="exportList" data-k="compras">Exportar a Excel</button>':''));
+  let h=head('Compras','Compras de repuestos, reposición del almacén y trabajos de terceros (TOT)',act);
+  h+=`<div class="toolbar">${chipsHTML(tabs,buyTab,'buyTab','t')}</div>`;
+  const live=(S.purchases||[]).filter(q=>q.status==='activa'),mes=today().slice(0,7);
+  if(buyTab==='compras'){
+    const pend=live.filter(q=>!q.paid),venc=pend.filter(q=>q.due&&daysUntil(q.due)<0);
+    const inv=sum(Object.keys(S.catalog.parts).map(k=>S.catalog.parts[k]).filter(stockTracked),it=>num(it.stock)*num(it.cost));
+    h+=`<div class="kv"><span>Compras del mes<b>${both(sum(live.filter(q=>q.date.slice(0,7)===mes),q=>num(q.total)))}</b></span><span>Compras por pagar<b>${both(sum(pend,q=>num(q.total)))}</b></span><span>Vencidas<b>${venc.length}</b></span>${can('finance.view')?`<span>Inventario valorado al costo<b>${both(inv)}</b></span>`:''}</div>`;
+    h+=`<div class="toolbar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="buyQ" type="search" placeholder="Buscar por proveedor, N° de compra, factura o repuesto…" value="${esc(buyQ)}" style="min-width:300px;flex:1;${SALE_IN}"><select id="buySt" aria-label="Estado" style="${SALE_IN};width:auto;min-width:170px">${[['todas','Todas'],['porpagar','Por pagar'],['vencida','Vencidas'],['pagada','Pagadas'],['anulada','Anuladas']].map(x=>`<option value="${x[0]}" ${buySt===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select><select id="buyProv" aria-label="Proveedor" style="${SALE_IN};width:auto;min-width:170px">${[['','Todos los proveedores']].concat(S.providers.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).map(x=>[x.id,x.name])).map(x=>`<option value="${esc(x[0])}" ${buyProv===x[0]?'selected':''}>${esc(x[1])}</option>`).join('')}</select></div>`;
+    h+=`<section class="panel"><div class="tablewrap"><table><thead><tr><th>Compra</th><th>Proveedor</th><th>Repuestos</th><th class="num">Total</th><th>Vence</th><th>Estado</th></tr></thead><tbody id="buyBody">${buyRowsHTML()}</tbody></table></div></section>`;
+  }else if(buyTab==='reposicion'){
+    h+=buySuggHTML();
+  }else{
+    const all=totList(),pend=all.filter(({t})=>num(t.cost)>0&&!t.paid),sr=all.filter(({t})=>!t.rcvDate);
+    h+=`<div class="kv"><span>Trabajos TOT<b>${all.length}</b></span><span>Costo total de TOT<b>${both(sum(all,x=>num(x.t.cost)))}</b></span><span>TOT por pagar<b>${both(sum(pend,x=>num(x.t.cost)))}</b></span><span>Por recibir del tercero<b>${sr.length}</b></span></div>`;
+    h+=`<div class="toolbar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="totQ" type="search" placeholder="Buscar por trabajo, proveedor, placa o cliente…" value="${esc(totQ)}" style="min-width:300px;flex:1;${SALE_IN}"><select id="totSt" aria-label="Estado" style="${SALE_IN};width:auto;min-width:170px">${[['todos','Todos'],['porpagar','Por pagar'],['pagado','Pagados'],['sinrecibir','Sin recibir']].map(x=>`<option value="${x[0]}" ${totSt===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select><select id="totProv" aria-label="Proveedor" style="${SALE_IN};width:auto;min-width:170px">${[['','Todos los proveedores']].concat(S.providers.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).map(x=>[x.id,x.name])).map(x=>`<option value="${esc(x[0])}" ${totProv===x[0]?'selected':''}>${esc(x[1])}</option>`).join('')}</select></div>`;
+    h+=`<section class="panel"><div class="tablewrap"><table><thead><tr><th>Servicio</th><th>Trabajo</th><th>Proveedor</th><th class="num">Costo</th><th class="num">Precio · margen</th><th>Pago</th><th>Recepción</th><th></th></tr></thead><tbody id="totBody">${totRowsHTML()}</tbody></table></div></section>`;
+    h+=totProvSummary();
+  }
+  return h;
+}
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='buyQ'){buyQ=t.value;const b=$('#buyBody');if(b)b.innerHTML=buyRowsHTML()}
+  else if(t.id==='totQ'){totQ=t.value;const b=$('#totBody');if(b)b.innerHTML=totRowsHTML()}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='buySt'){buySt=t.value;render()}else if(t.id==='buyProv'){buyProv=t.value;render()}
+  else if(t.id==='totSt'){totSt=t.value;render()}else if(t.id==='totProv'){totProv=t.value;render()}
+});
 /* ---------- Facturas ---------- */
 function invItems(s){
   const it=[];
@@ -4663,7 +4912,7 @@ function acData(p){
   d.opex=sum(d.exps,e=>num(e.amount));d.net=d.gross-d.opex;d.margin=d.ing?d.net/d.ing*100:0;
   d.invAll=S.invoices.filter(i=>inR(i.date)).sort((x,y)=>x.number<y.number?-1:1);
   const live=d.invAll.filter(i=>i.status!=='anulada');
-  d.fact=sum(live,i=>i.total);d.base=sum(live,i=>i.base);d.ivaDeb=sum(live,i=>i.iva);d.igtf=sum(live,i=>i.igtf);d.ivaCred=sum(d.exps,e=>num(e.iva));d.ivaRet=sum(live,i=>num(i.ivaRet));
+  d.fact=sum(live,i=>i.total);d.base=sum(live,i=>i.base);d.ivaDeb=sum(live,i=>i.iva);d.igtf=sum(live,i=>i.igtf);d.ivaCred=sum(d.exps,e=>num(e.iva))+sum((S.purchases||[]).filter(q=>q.status==='activa'&&inR(q.date)),q=>num(q.iva));d.ivaRet=sum(live,i=>num(i.ivaRet));
   d.pays=[];S.invoices.forEach(i=>{if(i.status!=='anulada')(i.payments||[]).forEach(pp=>{if(inR(pp.date))d.pays.push(Object.assign({inv:i},pp))})});
   d.cobrado=sum(d.pays,x=>x.usd);d.byMethod={};d.pays.forEach(x=>{d.byMethod[x.method]=(d.byMethod[x.method]||0)+x.usd});
   d.cats={};d.exps.forEach(e=>{d.cats[e.category]=(d.cats[e.category]||0)+num(e.amount)});
@@ -4717,7 +4966,7 @@ function acGastos(d){
 function acPagar(){
   const a=payables(),tot=sum(a,x=>x.amount);
   return `<div class="kpis"><div class="kpi"><span>Total por pagar</span><b>${both(tot)}</b></div><div class="kpi"><span>Partidas pendientes</span><b>${a.length}</b></div></div>
-  <section class="panel"><h3>Cuentas por pagar</h3>${a.length?'<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Concepto</th><th>Vence</th><th class="num">Monto</th><th></th></tr></thead><tbody>'+a.map(x=>{const od=x.due&&daysUntil(x.due)<0;return `<tr><td>${esc(fmtDate(x.date))}</td><td>${esc(prov(x.provId)?prov(x.provId).name:'Sin proveedor')}</td><td>${esc(x.desc)}<div class="hint">${esc(x.kind==='tot'?'TOT · '+x.ref:x.ref)}</div></td><td>${x.due?esc(fmtDate(x.due))+(od?' <span class="tag vencido">Vencida</span>':''):'—'}</td><td class="num"><b>${both(x.amount)}</b></td><td class="num">${can('accounting.manage')?`<button class="btn sm primary" data-act="markPaid" data-k="${x.kind}" data-id="${esc(x.kind==='exp'?x.id:x.sid)}" data-lid="${esc(x.lid||'')}">Marcar pagado</button>`:''}</td></tr>`}).join('')+'</tbody></table></div>':'<div class="empty">No hay pagos pendientes a proveedores.</div>'}</section>`;
+  <section class="panel"><h3>Cuentas por pagar</h3>${a.length?'<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Proveedor</th><th>Concepto</th><th>Vence</th><th class="num">Monto</th><th></th></tr></thead><tbody>'+a.map(x=>{const od=x.due&&daysUntil(x.due)<0;return `<tr><td>${esc(fmtDate(x.date))}</td><td>${esc(prov(x.provId)?prov(x.provId).name:'Sin proveedor')}</td><td>${esc(x.desc)}<div class="hint">${esc(x.kind==='tot'?'TOT · '+x.ref:x.ref)}</div></td><td>${x.due?esc(fmtDate(x.due))+(od?' <span class="tag vencido">Vencida</span>':''):'—'}</td><td class="num"><b>${both(x.amount)}</b></td><td class="num">${can('accounting.manage')?`<button class="btn sm primary" data-act="markPaid" data-k="${x.kind}" data-id="${esc(x.kind==='tot'?x.sid:x.id)}" data-lid="${esc(x.lid||'')}">Marcar pagado</button>`:''}</td></tr>`}).join('')+'</tbody></table></div>':'<div class="empty">No hay pagos pendientes a proveedores.</div>'}</section>`;
 }
 function acLibro(d){
   const live=d.invAll.filter(i=>i.status!=='anulada');
@@ -4745,10 +4994,11 @@ function expForm(id){
    },extra:id?`<button type="button" class="btn danger" data-act="delExp" data-id="${id}">Eliminar</button>`:''});
 }
 function markPaid(k,id,lid){
-  if(!need('accounting.manage'))return;
+  if(!(k==='pur'?(can('purchases.pay')||can('accounting.manage')):can('accounting.manage')))return denied();
   modal('Marcar como pagado',fld('Fecha de pago','date',today(),'date')+sel('Método','method',PAY_METHODS.map(m=>[m,m]),'Transferencia')+fld('Referencia','ref','','text','','full'),
    {onSave:fd=>{
      if(k==='exp'){const e=S.expenses.find(x=>x.id===id);if(e)Object.assign(e,{paid:true,paidDate:fd.date||today(),method:fd.method,ref:(fd.ref||'').trim(),due:''})}
+     else if(k==='pur'){const q=S.purchases.find(x=>x.id===id);if(q)Object.assign(q,{paid:true,paidDate:fd.date||today(),method:fd.method,payRef:(fd.ref||'').trim(),due:''})}
      else{const s=S.services.find(x=>x.id===id);const t=s&&(s.tot||[]).find(x=>x.id===lid);if(t)Object.assign(t,{paid:true,paidDate:fd.date||today(),method:fd.method,ref:(fd.ref||'').trim()})}
      toast('Pago registrado');
    }});
@@ -5017,7 +5267,16 @@ const A={
   subHow:()=>modal('Cómo suscribirte',billingInfoHTML()||'<div class="full empty">El administrador aún no configuró los datos de pago. Comunícate con él para activar tu suscripción.</div>',CLOUD?{extra:'<button type="button" class="btn primary" data-act="payReport">Ya pagué: reportar mi pago</button>'}:undefined),
   hideCodeNotice:()=>{M.codeNotice=false;saveMaster();render()},
   shopNew:()=>shopModal(),shopPerms:d=>shopModal(d.id),
-  legal:d=>legalModal(d.k),saleNew:()=>saleNew(),saleAddRow:()=>{const b=$('#saleRows');if(b){b.insertAdjacentHTML('beforeend',saleRowHTML());saleCalc()}},saleDelRow:(d,el)=>{const b=$('#saleRows');if(!b)return;if(b.rows.length>1)el.closest('tr').remove();else $$('#saleRows input').forEach(i=>{i.value=i.classList.contains('sq')?1:''});saleCalc()},payReport:()=>payReportModal(),payRefresh:()=>payRefresh(),payVerify:d=>payVerifyModal(d.id),payReject:d=>payRejectModal(d.id),
+  legal:d=>legalModal(d.k),
+  buyTab:d=>{buyTab=d.t;render()},buyNew:()=>buyNew(),totNew:()=>totNew(),
+  buyAddRow:()=>{const b=$('#buyRows');if(b){b.insertAdjacentHTML('beforeend',buyRowHTML());buyCalc()}},
+  buyDelRow:(d,el)=>{const b=$('#buyRows');if(!b)return;if(b.rows.length>1)el.closest('tr').remove();else $$('#buyRows input').forEach(i=>{i.value=i.classList.contains('bq')?1:''});buyCalc()},
+  purDetail:d=>purDetail(d.id),purPay:d=>{closeDlg();markPaid('pur',d.id,'')},purVoid:d=>purVoid(d.id),
+  purDup:d=>{const q=S.purchases.find(x=>x.id===d.id);if(!q)return;closeDlg();buyNew({dup:true,providerId:q.providerId,items:(q.items||[]).map(i=>({desc:i.desc,qty:i.qty,cost:i.cost}))})},
+  buySugg:d=>{const k=d.p||'',a=buySuggest()[k]||[];buyNew({providerId:k,items:a.map(x=>({desc:x.desc,qty:x.qty,cost:x.cost||'',price:''}))})},
+  buyCopy:d=>{const k=d.p||'',a=buySuggest()[k]||[];if(!a.length)return;copy('Pedido'+(k?' a '+provName(k):'')+' — '+(S.shop.name||'Taller')+'\n'+a.map(x=>'• '+x.qty+' × '+x.desc).join('\n'),'Pedido copiado')},
+  totRcv:d=>{const s=S.services.find(x=>x.id===d.sid),t=s&&(s.tot||[]).find(x=>x.id===d.lid);if(!t||!need('purchases.create'))return;t.rcvDate=t.rcvDate?'':today();logAct((t.rcvDate?'Recibió':'Deshizo la recepción de')+' el TOT «'+(t.desc||'')+'»');save();render()},
+saleNew:()=>saleNew(),saleAddRow:()=>{const b=$('#saleRows');if(b){b.insertAdjacentHTML('beforeend',saleRowHTML());saleCalc()}},saleDelRow:(d,el)=>{const b=$('#saleRows');if(!b)return;if(b.rows.length>1)el.closest('tr').remove();else $$('#saleRows input').forEach(i=>{i.value=i.classList.contains('sq')?1:''});saleCalc()},payReport:()=>payReportModal(),payRefresh:()=>payRefresh(),payVerify:d=>payVerifyModal(d.id),payReject:d=>payRejectModal(d.id),
   shopsRefresh:async()=>{try{const n=await cloudRefreshShops();render();toast(n?('Se encontraron '+n+(n===1?' taller nuevo':' talleres nuevos')):'La lista está al día ('+M.shops.length+(M.shops.length===1?' taller)':' talleres)'))}catch(e){toast('No se pudo actualizar la lista: '+cloudErr(e))}},
   shopEnter:d=>shopEnter(d.id),shopUsers:d=>shopEnter(d.id,'usuarios'),
   shopDel:d=>shopDelModal(d.id),shopDelGo:d=>shopDelGo(d.id),
@@ -5155,7 +5414,7 @@ const A={
   newProvFromService:()=>provForm(),
   delProv:async d=>{
     if(!need('providers.edit'))return;
-    const used=S.services.some(s=>(s.tot||[]).some(t=>t.providerId===d.id))||S.expenses.some(e=>e.providerId===d.id);
+    const used=S.services.some(s=>(s.tot||[]).some(t=>t.providerId===d.id))||S.expenses.some(e=>e.providerId===d.id)||(S.purchases||[]).some(q=>q.providerId===d.id);
     if(used)return toast('El proveedor tiene trabajos o gastos asociados y no se puede eliminar');
     if(await ask('¿Eliminar este proveedor?','Eliminar')){S.providers=S.providers.filter(p=>p.id!==d.id);closeDlg();save();render();toast('Proveedor eliminado')}
   },
@@ -5247,7 +5506,7 @@ const A={
     }catch(e){toast('El código no es válido')}
   },
   loadDemo:async()=>{if(need('users.manage')&&await ask('Se reemplazarán clientes, vehículos, servicios, facturas, gastos y almacén por los de ejemplo. ¿Continuar?','Cargar ejemplo')){const keep=S.inv,dm=demo();Object.assign(S,dm);if(keep.legalName){S.inv=keep;S.inv.nextInv=Math.max(num(keep.nextInv),num(dm.inv.nextInv));S.inv.nextCtrl=Math.max(num(keep.nextCtrl),num(dm.inv.nextCtrl))}logAct('Cargó los datos de ejemplo');save();render();toast('Datos de ejemplo cargados')}},
-  clearAll:async()=>{if(need('users.manage')&&await ask('Se borrarán clientes, vehículos, servicios, facturas, gastos, citas y recordatorios. Los usuarios, datos de facturación y tasas se conservan. ¿Continuar?','Borrar')){Object.assign(S,{clients:[],vehicles:[],services:[],appts:[],reminders:[],providers:[],mechanics:[],invoices:[],expenses:[]});logAct('Borró clientes, servicios, facturas y demás datos');save();render();toast('Datos borrados')}}
+  clearAll:async()=>{if(need('users.manage')&&await ask('Se borrarán clientes, vehículos, servicios, facturas, gastos, compras, citas y recordatorios. Los usuarios, datos de facturación y tasas se conservan. ¿Continuar?','Borrar')){Object.assign(S,{clients:[],vehicles:[],services:[],appts:[],reminders:[],providers:[],mechanics:[],invoices:[],expenses:[],purchases:[]});logAct('Borró clientes, servicios, facturas y demás datos');save();render();toast('Datos borrados')}}
 };
 
 /* ---------- Eventos ---------- */
