@@ -148,3 +148,13 @@ test('pagos de suscripción: el taller los reporta (aun vencido), solo el admini
   await assertSucceeds(adm.collection('payments').get());
   await assertSucceeds(adm.doc('payments/p1').update({ status: 'verificado', reviewedBy: 'Admin' }));
 });
+
+test('aviso para todos los talleres: lo publica solo el administrador y todos lo pueden leer', async () => {
+  await world();
+  const adm = as('adm', ADMIN), u1 = as('u1', 'u1@x.com');
+  await assertSucceeds(adm.doc('config/public').update({ announcement: { id: 'a1', text: 'Mantenimiento', level: 'aviso', until: '', at: '2026-12-01' } }));
+  await assertFails(u1.doc('config/public').update({ announcement: { id: 'a2', text: 'falso', level: 'info' } }));
+  await assertSucceeds(anon().doc('config/public').get());
+  await assertSucceeds(adm.collection('users').get());   // directorio de usuarios del administrador
+  await assertFails(u1.collection('users').get());
+});

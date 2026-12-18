@@ -294,6 +294,12 @@ dialog footer{display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--
   @keyframes pop{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 }
 .lnk{background:none;border:0;padding:0;margin:0;color:var(--brand,#2f6fd1);text-decoration:underline;cursor:pointer;font:inherit}
+body.adm{--side:#2b1d52;--side-mute:#b9a9e6}
+body.adm #searchBtn,body.adm #rateBtn{display:none}
+.admbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#efe8ff;border:1px solid #bda8f5;border-radius:10px;padding:10px 14px;margin:0 0 14px}
+.admcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin:0 0 14px}
+.admcard{background:#fff;border:1px solid var(--line,#d9e1ee);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.admcard.warn{border-color:#e0a800;background:#fff8e1}.admcard.bad{border-color:#d9534f;background:#fdecea}.admcard.ok{border-color:#2e9d5b;background:#eaf7ef}
 </style>
 </head>
 <body>
@@ -638,7 +644,10 @@ function bootStore(){
   M=loadMaster();
   let sess=null;try{const r=sessionStorage.getItem(SKEY);if(r)sess=JSON.parse(r)}catch(e){}
   meId=null;
-  if(sess&&sess.s&&sess.u&&M.admin&&openShop(sess.s)){meId=sess.u;if(!me())meId=null}
+  if(sess&&sess.u&&M.admin){
+    if(sess.s){if(openShop(sess.s)){meId=sess.u;if(!me())meId=null}}
+    else if(sess.u==='__admin__'){meId=sess.u;if(!me())meId=null}
+  }
 }
 
 /* ---------- Sesión ---------- */
@@ -726,8 +735,7 @@ let view='resumen',filter='todos',query='',cquery='',pquery='',iquery='',invFilt
     acTab='resumen',acPeriod='mes',expCat='todas',logoDraft=null,invCtx=null;
 const NAV=[
  ['resumen','Resumen',()=>true],
- ['talleres','Talleres',()=>can('users.manage')],
- ['suscripciones','Suscripciones',()=>can('users.manage')],
+ ['adminHome','← Volver a la consola',()=>admInShop()],
  ['clientes','Clientes',()=>can('clients.view')],
  ['proveedores','Proveedores',()=>can('providers.view')],
  ['mecanicos','Mecánicos',()=>can('mechanics.view')],
@@ -748,7 +756,7 @@ const NAV=[
  ['usuarios','Usuarios y permisos',()=>can('users.manage')],
  ['ajustes','Ajustes',()=>can('settings.edit')||can('users.manage')]
 ];
-const VIEWS={resumen:{f:vResumen},clientes:{f:vClientes},clienteForm:{f:vClienteForm,after:()=>cfKind(false)},proveedores:{f:vProveedores},mecanicos:{f:vMecanicos},reportes:{f:vReportes},catalogo:{f:vCatalogo},ventas:{f:vVentas},compras:{f:vCompras},presupuestos:{f:vPresupuestos},pagados:{f:vPagados},historial:{f:vHistorial},talleres:{f:vTalleres},suscripciones:{f:vSuscripciones},servicioForm:{f:vServicioForm,after:()=>{updTotals();updKmHint();inspFilter()}},servicios:{f:vServicios},facturas:{f:vFacturas},contabilidad:{f:vContabilidad},citas:{f:vCitas},recordatorios:{f:vRecordatorios},facturacion:{f:vFacturacion},usuarios:{f:vUsuarios},ajustes:{f:vAjustes}};
+const VIEWS={resumen:{f:vResumen},clientes:{f:vClientes},clienteForm:{f:vClienteForm,after:()=>cfKind(false)},proveedores:{f:vProveedores},mecanicos:{f:vMecanicos},reportes:{f:vReportes},catalogo:{f:vCatalogo},ventas:{f:vVentas},adminHome:{f:vAdminHome},admUsuarios:{f:vAdmUsuarios},pagos:{f:vPagos},avisos:{f:vAvisos},actividad:{f:vActividad},sistema:{f:vSistema},compras:{f:vCompras},presupuestos:{f:vPresupuestos},pagados:{f:vPagados},historial:{f:vHistorial},talleres:{f:vTalleres},suscripciones:{f:vSuscripciones},servicioForm:{f:vServicioForm,after:()=>{updTotals();updKmHint();inspFilter()}},servicios:{f:vServicios},facturas:{f:vFacturas},contabilidad:{f:vContabilidad},citas:{f:vCitas},recordatorios:{f:vRecordatorios},facturacion:{f:vFacturacion},usuarios:{f:vUsuarios},ajustes:{f:vAjustes}};
 function newDraft(o){
   if(o.dup){
     const s0=S.services.find(x=>x.id===o.dup);
@@ -771,7 +779,7 @@ function newDraft(o){
 function go(v,o){
   o=o||{};
   if(v==='clienteForm'){if(!can('clients.edit'))return denied();editClientId=o.id||null;afterClient=o.after||null}
-  if(v==='servicioForm'){if(o.id?!can('services.edit'):!can('services.create'))return denied();if(o.id&&isLocked(S.services.find(x=>x.id===o.id)))return toast('Los servicios terminados no se pueden editar');sd=newDraft(o);inspUI={open:Object.keys(sd.insp).length>0,sys:{},q:'',only:false}}
+  if(v==='servicioForm'){if(o.id?!can('services.edit'):!can('services.create'))return denied();if(o.id&&isLocked(S.services.find(x=>x.id===o.id)))return toast('Los servicios terminados no se pueden editar');sd=newDraft(o);sd.vkind=o.id?((S.services.find(x=>x.id===o.id)||{}).vkind||''):'';inspUI={open:Object.keys(sd.insp).length>0,sys:{},q:'',only:false}}
   if(v==='facturacion')logoDraft=null;
   view=v;render();window.scrollTo(0,0);
 }
@@ -783,29 +791,34 @@ function render(){
   if(!M.admin){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=setupHTML();return}
   const u=me();
   if(!u){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=authMode==='recover'?recoverHTML():authMode==='signup'?signupHTML():loginHTML();return}
-  {const nv=NAV.find(n=>n[0]===view);if(nv&&!nv[2]())view='resumen'}
+  const NV=admMode()?ADM_NAV:NAV;
+  if(admMode()){if(!ADM_VIEWS.includes(view))view='adminHome'}
+  else if(ADM_VIEWS.includes(view))view='resumen';
+  {const nv=NV.find(n=>n[0]===view);if(nv&&!nv[2]())view=admMode()?'adminHome':'resumen'}
   if(authMode==='signupDone'&&pendingSignup){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=signupDoneHTML();return}
   if(!isAdminUser(u)&&curRec){const ac=shopAccess(curRec);if(!ac.ok){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=accessHTML(ac);return}}
   if(!isEmail(u.email)){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=emailHTML(u);return}
   if(u.mustChange){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=passHTML(u);return}
   if(!CLOUD&&!u.recHash){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=keyHTML(u);return}
   authEl.hidden=true;appEl.hidden=false;
-  const allowed=NAV.filter(n=>n[2]());
+  document.body.classList.toggle('adm',admMode());
+  const allowed=NV.filter(n=>n[2]());
   const cur=view==='servicioForm'&&sd&&sd.status==='presupuesto'?'presupuestos':view==='servicioForm'&&sd&&sd.id?'servicios':view==='clienteForm'?'clientes':view;
-  const navItem=NAV.find(n=>n[0]===cur);
-  if(!VIEWS[view]||(navItem&&!navItem[2]()))view='resumen';
+  const navItem=NV.find(n=>n[0]===cur);
+  if(!VIEWS[view]||(navItem&&!navItem[2]()))view=admMode()?'adminHome':'resumen';
   const due=can('reminders.view')?S.reminders.filter(r=>!r.done&&daysUntil(r.date)<=7).length:0;
-  $('#shopName').textContent=S.shop.name+(curRec?' · '+showCode(curRec.code):'');
+  $('#shopName').textContent=admMode()?'Consola del administrador':S.shop.name+(curRec?' · '+showCode(curRec.code):'');
+  const ppend=admMode()?(cloud.pays||[]).filter(x=>x.status==='pendiente').length:0;
   const re=rateEntry(),rb=$('#rateBtn');
-  rb.hidden=!(re||can('rate.edit'));
+  rb.hidden=admMode()||!(re||can('rate.edit'));
   rb.className='ratebtn'+(!re||re.date!==today()?' stale':'');
   rb.innerHTML=re?'Tasa: Bs. '+esc(fmtRate(re.rate))+' por US$ 1<small>'+(re.date===today()?'Vigente hoy':'Última: '+esc(fmtDate(re.date))+' — actualizar')+'</small>':'Definir tasa del día<small>Para ver montos en bolívares</small>';
   $('#nav').innerHTML=allowed.map(n=>{
-    const b=n[0]==='recordatorios'&&due?'<span class="badge">'+due+'</span>':'';
+    const b=n[0]==='recordatorios'&&due?'<span class="badge">'+due+'</span>':(n[0]==='pagos'&&ppend?'<span class="badge">'+ppend+'</span>':'');
     return '<button data-act="nav" data-v="'+n[0]+'"'+(n[0]===cur?' aria-current="page"':'')+'><span>'+n[1]+'</span>'+b+'</button>';
   }).join('');
   $('#uchip').innerHTML='<b>'+esc(u.name)+'</b><small>'+(isAdminUser(u)?'Administrador general':'Usuario')+'</small><button class="sbtn" data-act="myAccount">Mi cuenta</button>'+'<button class="sbtn" data-act="logout">Cerrar sesión</button>';
-  const v=VIEWS[view];$('#main').innerHTML=subBannerHTML()+v.f();if(v.after)v.after();maybeAutoRate();
+  const v=VIEWS[view];$('#main').innerHTML=(admInShop()?admBarHTML():'')+(admMode()?'':annBannerHTML())+subBannerHTML()+v.f();if(v.after)v.after();if(!admMode())maybeAutoRate();
 }
 
 /* ---------- Autenticación ---------- */
@@ -849,7 +862,8 @@ async function doSetup(f){
   M.shops.push(rec);lsSet(SPFX+rec.id,JSON.stringify(data));
   openShop(rec.id);
   if(f.elements.demo.checked)Object.assign(S,demo());
-  setSession('__admin__');view='resumen';save();render();
+  save();closeShop();
+  setSession('__admin__');view='adminHome';save();render();
   toast('Bienvenido, '+name.split(' ')[0]+'. El código de tu taller es '+showCode(code));
 }
 async function doLogin(f){
@@ -870,13 +884,12 @@ async function doLogin(f){
   let ok=(isAdm||!!rec)&&!!u&&u.active!==false;
   if(ok){const h=await hash(pw,u.salt);ok=h===u.hash||(!!u.hashAlt&&h===u.hashAlt)}
   if(!ok){throttleFail('login:'+em);throttleFail('login:*');return toast(admEm?'Correo o contraseña incorrectos':'Código, correo o contraseña incorrectos')}
-  if(isAdm&&!rec){let last=null;try{last=localStorage.getItem('st-local-last')}catch(e){}rec=M.shops.find(x=>x.id===last)||M.shops[0]}
-  if(!rec)return toast('Todavía no hay talleres creados');
+  if(!rec&&!isAdm)return toast('Todavía no hay talleres creados');
   if(!isAdm){const ac=shopAccess(rec);if(!ac.ok)return toast(ac.msg)}
   throttleOk('login:'+em);throttleOk('login:*');
-  if(curShopId!==rec.id)openShop(rec.id);else resetUi();
+  if(isAdm){if(curShopId)closeShop();else resetUi()}else if(curShopId!==rec.id)openShop(rec.id);else resetUi();
   const uu=isAdm?M.admin:S.users.find(x=>x.id===u.id);
-  setSession(uu.id);uu.lastLogin=new Date().toISOString();authMode='login';view=isAdm?'talleres':'resumen';
+  setSession(uu.id);uu.lastLogin=new Date().toISOString();authMode='login';view=isAdm?'adminHome':'resumen';
   logAct('Inició sesión');save();render();
 }
 function emailHTML(u){return `<form class="authcard" id="emailForm" novalidate><h1>Service Tracker</h1><p>Hola, ${esc(u.name)}. Desde ahora se ingresa con correo electrónico. Agrega el tuyo para continuar.</p>${fld('Correo electrónico','email','','email','autocomplete="email" autocapitalize="none" placeholder="correo@ejemplo.com"')}<button class="btn primary" type="submit">Guardar correo y continuar</button><button type="button" class="btn ghost" data-act="logout">Cerrar sesión</button></form>`}
@@ -1071,7 +1084,7 @@ function cliRows(){
 function phoneRow(v){return `<div class="phr rowx"><input class="ph" type="tel" name="phone" value="${esc(v||'')}" placeholder="Ej. 0414-5550000" aria-label="Número de contacto"><button type="button" class="btn sm danger" data-act="rmPhone">Quitar</button></div>`}
 function vehFields(v){
   return `${fld('Marca','make',v.make,'text','placeholder="Ej. Toyota"')}${fld('Modelo','model',v.model,'text','placeholder="Ej. Corolla"')}
-   ${fld('Año','year',v.year,'number','min="1950" max="2100" placeholder="Ej. 2018"')}${fld('Placa','plate',v.plate,'text','style="text-transform:uppercase" placeholder="Ej. AB123CD"')}
+   ${sel('Tipo de vehículo','vkind',[['carro','🚗 Carro / camioneta'],['moto','🏍️ Moto']],v.vkind||'carro','full')}${fld('Año','year',v.year,'number','min="1950" max="2100" placeholder="Ej. 2018"')}${fld('Placa','plate',v.plate,'text','style="text-transform:uppercase" placeholder="Ej. AB123CD"')}
    ${fld('Serial de carrocería','vin',v.vin,'text','style="text-transform:uppercase" maxlength="25" placeholder="17 caracteres (VIN)"','full')}
    ${fld('Kilometraje actual'+(v.id?' (último registrado: '+esc(kmShort(v))+')':' (opcional)'),'km',v.id?lastKm(v).km||'':v.km,'number','min="0"','full')}`;
 }
@@ -1111,10 +1124,10 @@ function cfKind(ch){
     const x=ID_TYPES.find(i=>i[0]===it.value),n=f.elements.idNum;if(x&&n)n.placeholder=x[1];
   }
 }
-function readVeh(b){return {id:b.dataset.vid||'',make:rd(b,'make'),model:rd(b,'model'),year:num(rd(b,'year'))||'',plate:rd(b,'plate').toUpperCase(),vin:rd(b,'vin').toUpperCase(),km:num(rd(b,'km'))}}
+function readVeh(b){return {id:b.dataset.vid||'',vkind:rd(b,'vkind')||'carro',make:rd(b,'make'),model:rd(b,'model'),year:num(rd(b,'year'))||'',plate:rd(b,'plate').toUpperCase(),vin:rd(b,'vin').toUpperCase(),km:num(rd(b,'km'))}}
 function applyVeh(o,v){
   const oldKm=lastKm(o).km;
-  Object.assign(o,{make:v.make,model:v.model,year:v.year,plate:v.plate,vin:v.vin});
+  Object.assign(o,{vkind:v.vkind==='moto'?'moto':'carro',make:v.make,model:v.model,year:v.year,plate:v.plate,vin:v.vin});
   if(!o.kmDate||v.km!==oldKm){o.km=v.km;o.kmDate=v.km?today():(o.kmDate||'')}
 }
 function plateConflict(v,list){
@@ -1164,7 +1177,7 @@ function vehModal(clientId,vid){
   modal(vid?'Editar vehículo':'Agregar vehículo',
    `<div class="full hint">Cliente: <b>${esc(cName(c))}</b>${cVehs(c.id).length?' · ya tiene '+cVehs(c.id).length+(cVehs(c.id).length===1?' vehículo':' vehículos'):''}</div><div class="full fgrid" style="gap:12px">${vehFields(v)}</div>`,
    {onSave:fd=>{
-     const nv={id:vid||'',make:(fd.make||'').trim(),model:(fd.model||'').trim(),year:num(fd.year)||'',plate:(fd.plate||'').trim().toUpperCase(),vin:(fd.vin||'').trim().toUpperCase(),km:num(fd.km)};
+     const nv={id:vid||'',vkind:fd.vkind==='moto'?'moto':'carro',make:(fd.make||'').trim(),model:(fd.model||'').trim(),year:num(fd.year)||'',plate:(fd.plate||'').trim().toUpperCase(),vin:(fd.vin||'').trim().toUpperCase(),km:num(fd.km)};
      if(!nv.model||!nv.plate)return toast('El vehículo necesita modelo y placa'),false;
      const e=plateConflict(nv);if(e)return toast(e),false;
      let o=vid?veh(vid):null;
@@ -1284,7 +1297,75 @@ const INSP_RAW=[
  ]]
 ];
 const INSP=INSP_RAW.map(s=>({id:s[0],name:s[1],groups:s[2].map(g=>({n:g[0],items:g[1]}))}));
-const INSP_IDX=(()=>{const m={};INSP.forEach(s=>s.groups.forEach(g=>g.items.forEach(it=>{m[s.id+'.'+slug(it)]={sys:s.name,grp:g.n,name:it}})));return m})();
+const INSP_MOTO_RAW=[
+ ['mo_mot','Motor',[
+  ['Bloque y cilindro',['Cilindro (camisa)','Pistón','Anillos (segmentos)','Bulón del pistón','Biela','Cojinete (rodamiento) de biela','Cigüeñal','Rodamientos del cigüeñal','Empacadura de la base del cilindro','Juego de empacaduras completo','Tapa del cárter','Cárter del motor']],
+  ['Culata y distribución',['Culata','Empacadura de la culata','Válvulas de admisión','Válvulas de escape','Resortes de las válvulas','Guías y sellos de las válvulas','Árbol de levas','Balancines','Cadena de distribución','Tensor de la cadena de distribución','Guía de la cadena de distribución','Calibración de válvulas','Tapa de válvulas (empacadura)']],
+  ['Lubricación',['Aceite de motor','Filtro de aceite','Bomba de aceite','Colador (malla) del aceite','Tapón de drenaje y arandela','Retenes y sellos del motor']],
+  ['Refrigeración',['Radiador','Mangueras del radiador','Bomba de agua','Termostato','Refrigerante','Ventilador del radiador','Tapa del radiador','Depósito de expansión','Aletas del cilindro (motos refrigeradas por aire)']],
+  ['Diagnóstico del motor',['Prueba de compresión','Ruidos anormales del motor','Fugas de aceite','Humo anormal','Consumo excesivo de aceite','Sobrecalentamiento']]
+ ]],
+ ['mo_ali','Alimentación de combustible y admisión',[
+  ['Carburación',['Carburador','Chicleres (surtidores)','Aguja y flotador','Diafragma / pistón del carburador','Sincronización de carburadores','Starter (choke)','Mangueras de vacío','Tornillo de mezcla y ralentí','Limpieza del carburador']],
+  ['Inyección electrónica',['Cuerpo de aceleración','Inyector(es)','Bomba de gasolina','Regulador de presión de gasolina','Sensor de posición del acelerador (TPS)','Sensor de presión de aire (MAP)','Computadora (ECU)','Limpieza de inyectores']],
+  ['Tanque y combustible',['Tanque de gasolina','Llave de paso de gasolina (petcock)','Filtro de gasolina','Mangueras de gasolina','Tapa del tanque','Aforador (medidor) de gasolina']],
+  ['Admisión de aire',['Filtro de aire','Caja del filtro de aire','Manguito de admisión','Respiradero del cárter (breather)']]
+ ]],
+ ['mo_esc','Escape',[
+  ['Sistema de escape',['Tubo de escape (múltiple)','Silenciador (mofle)','Empacadura del escape','Catalizador','Sensor de oxígeno','Abrazaderas y soportes del escape','Protector térmico del escape']]
+ ]],
+ ['mo_enc','Encendido y sensores',[
+  ['Encendido',['Bujía(s)','Capuchón de bujía','Cable de bujía','Bobina de encendido','CDI (unidad de encendido)','Estator (bobinas del generador)','Pick-up (bobina captadora)','Rotor (volante magnético)','Chaveta del volante','Puesta a punto (tiempo de encendido)']],
+  ['Sensores',['Sensor de posición del cigüeñal','Sensor de temperatura del motor','Sensor de velocidad','Sensor de caída (inclinación)','Sensor de punto muerto (neutro)','Sensor de posición del cambio']]
+ ]],
+ ['mo_tra','Transmisión y embrague',[
+  ['Embrague',['Discos de fricción del embrague','Discos lisos (separadores)','Resortes del embrague','Campana (canasta) del embrague','Cable (guaya) del embrague','Bomba y bombín hidráulico del embrague','Ajuste del juego libre del embrague']],
+  ['Caja de cambios',['Caja de velocidades (engranajes)','Horquillas selectoras','Eje y pedal de cambios','Tambor selector de marchas','Aceite de la caja','Retenes de la caja']],
+  ['Transmisión final',['Cadena de transmisión','Piñón (delantero)','Corona (trasera)','Kit de arrastre (cadena, piñón y corona)','Guardacadena y deslizadera','Tensor / ajuste de la cadena','Lubricación de la cadena','Correa de transmisión (modelos con correa)','Eje cardán (modelos con cardán)']],
+  ['Scooter y transmisión CVT',['Variador (polea motriz)','Rodillos del variador','Correa del variador','Campana del embrague centrífugo','Zapatas del embrague centrífugo','Resortes del embrague centrífugo','Polea conducida','Aceite del reductor final','Tapa y filtro del variador']]
+ ]],
+ ['mo_fre','Frenos',[
+  ['Frenos delanteros',['Pastillas delanteras','Disco delantero','Caliper (mordaza) delantero','Bomba (cilindro maestro) delantera','Latiguillo (manguera) delantero','Zapatas delanteras (tambor)','Tambor delantero','Cable del freno delantero']],
+  ['Frenos traseros',['Pastillas traseras','Disco trasero','Caliper (mordaza) trasero','Bomba (cilindro maestro) trasera','Latiguillo (manguera) trasero','Zapatas traseras (tambor)','Tambor trasero','Cable (guaya) del freno trasero','Pedal de freno']],
+  ['Fluido y sistema',['Líquido de frenos','Purga del sistema de frenos','Interruptor de la luz de freno','ABS (sensores y módulo)','Frenos combinados (CBS)']]
+ ]],
+ ['mo_sus','Suspensión, dirección y chasis',[
+  ['Suspensión delantera',['Barras (botellas) de la horquilla','Retenes (sellos) de la horquilla','Aceite de la horquilla','Guardapolvos de la horquilla','Resortes de la horquilla','Tijera superior','Tijera inferior']],
+  ['Suspensión trasera',['Amortiguador(es) trasero(s)','Monoamortiguador','Bieletas y balancín (linkage)','Basculante (brazo oscilante)','Bujes y rodamientos del basculante','Resortes y regulación de precarga']],
+  ['Dirección',['Pipa de dirección','Rodamientos (cunas) de dirección','Manubrio (guía)','Puños (empuñaduras)','Amortiguador de dirección','Alineación de la dirección','Holgura de la dirección']],
+  ['Chasis y soportes',['Chasis (cuadro)','Subchasis','Caballete lateral','Caballete central','Estribos (pedalines) del piloto','Estribos del pasajero','Soportes del motor','Tornillería y torque general']]
+ ]],
+ ['mo_rue','Ruedas y neumáticos',[
+  ['Neumáticos',['Caucho delantero','Caucho trasero','Cámara (tubo) delantera','Cámara (tubo) trasera','Válvula de aire','Presión de los cauchos','Reparación de pinchazo','Balanceo de ruedas']],
+  ['Rines y rodamientos',['Rin delantero','Rin trasero','Rayos y niples','Rodamientos de la rueda delantera','Rodamientos de la rueda trasera','Eje delantero','Eje trasero','Cubo (maza) y espaciadores','Alineación de la rueda trasera','Porta-corona y amortiguadores de corona']]
+ ]],
+ ['mo_ele','Sistema eléctrico',[
+  ['Carga y arranque',['Batería','Regulador / rectificador','Estator (generador)','Motor de arranque','Relé de arranque (solenoide)','Piñón (bendix) de arranque','Carbones del motor de arranque','Prueba del sistema de carga']],
+  ['Luces',['Faro delantero (farola)','Luz trasera / stop','Direccionales (luces de giro)','Luz de placa','Bombillos','Relé de direccionales (intermitente)','Luz de posición']],
+  ['Instrumentos y accesorios',['Tablero (velocímetro y tacómetro)','Sensor del velocímetro','Indicador de gasolina','Bocina (corneta)','Suiche de encendido (ignición)','Interruptores del manubrio','Puerto USB / accesorios','Alarma / antirrobo','Fusibles y caja de fusibles','Arnés (cableado) general','Conectores y masas (tierras)']]
+ ]],
+ ['mo_cab','Cables y controles',[
+  ['Cables y manillas',['Cable (guaya) del acelerador','Cable del starter (choke)','Cable del velocímetro','Cable de apertura del asiento','Manilla del freno','Manilla del embrague','Acelerador (puño giratorio)','Retornos y resortes de los cables','Engrase y ajuste de cables']]
+ ]],
+ ['mo_car','Carrocería y accesorios',[
+  ['Carrocería',['Carenajes (plásticos)','Tapas laterales','Guardabarros delantero','Guardabarros trasero','Asiento (sillín) y seguro','Espejos retrovisores','Parabrisas (cúpula)','Cubre manos (protectores del manubrio)','Defensas (protectores del motor)','Reflectores','Calcomanías','Tornillería de carrocería']],
+  ['Accesorios de carga',['Parrilla (porta-equipaje)','Baúl y maletas','Soporte del baúl','Cubre asiento']]
+ ]],
+ ['mo_man','Mantenimiento general y fluidos',[
+  ['Fluidos',['Cambio de aceite de motor','Aceite de la horquilla','Líquido de frenos','Refrigerante','Lubricante de cadena','Grasa general (engrase)']],
+  ['Servicio periódico',['Afinación completa','Cambio de filtro de aceite','Cambio de filtro de aire','Cambio de bujías','Sincronización (carburación / inyección)','Revisión de fugas','Revisión de torque y tornillería','Revisión de cauchos y presiones','Diagnóstico con escáner','Lavado y engrase general','Revisión pre-viaje','Prueba de ruta']]
+ ]]
+];
+const INSP_MOTO=INSP_MOTO_RAW.map(s=>({id:s[0],name:s[1],groups:s[2].map(g=>({n:g[0],items:g[1]}))}));
+const INSP_ALL=INSP.concat(INSP_MOTO);
+const INSP_IDX=(()=>{const m={};INSP_ALL.forEach(s=>s.groups.forEach(g=>g.items.forEach(it=>{m[s.id+'.'+slug(it)]={sys:s.name,grp:g.n,name:it}})));return m})();
+const inspKind=()=>{const v=sd&&sd.vehicleId?veh(sd.vehicleId):null;return (sd&&sd.vkind)||(v&&v.vkind)||'carro'};
+const inspCat=()=>inspKind()==='moto'?INSP_MOTO:INSP;
+function inspRebuild(){
+  const pn=$('#inspMain');if(!pn)return;
+  inspUI.open=pn.open;$$('.isys').forEach(x=>{inspUI.sys[x.dataset.sys]=x.open});
+  pn.outerHTML=inspHTML();inspFilter();
+}
 let inspUI={open:false,sys:{},q:'',only:false};
 const cntTags=c=>(c.r?`<span class="tag proceso">${c.r} a revisar</span>`:'')+(c.c?`<span class="tag vencido">${c.c} a cambiar</span>`:'');
 function sysCounts(sid){const c={r:0,c:0};Object.keys((sd&&sd.insp)||{}).forEach(k=>{if(k.indexOf(sid+'.')===0){const e=sd.insp[k];if(e.r)c.r++;if(e.c)c.c++}});return c}
@@ -1298,22 +1379,22 @@ function inspSet(key,f,val){
 function inspSummary(){
   const keys=Object.keys(sd.insp||{});
   if(!keys.length)return '<div class="hint" style="margin-top:12px">Aún no hay partes marcadas. Abre un sistema y marca “Revisar” o “Cambiar”.</div>';
-  const so=k=>{const i=INSP.findIndex(s=>k.indexOf(s.id+'.')===0);return i<0?99:i};
+  const so=k=>{const i=INSP_ALL.findIndex(s=>k.indexOf(s.id+'.')===0);return i<0?99:i};
   keys.sort((a,b)=>so(a)-so(b)||sd.insp[a].name.localeCompare(sd.insp[b].name,'es'));
   return `<h3 style="font-size:18px;margin:16px 0 6px">Partes marcadas (${keys.length})</h3><div class="list">${keys.map(k=>{const e=sd.insp[k];return `<div class="row"><div class="grow"><div class="t">${esc(e.name)}</div><div class="s">${esc(e.sys)}${e.grp?' · '+esc(e.grp):''}</div></div>${e.r?'<span class="tag proceso">Revisar</span>':''}${e.c?'<span class="tag vencido">Cambiar</span>':''}<input class="ip-note" data-key="${esc(k)}" type="text" placeholder="Observación (opcional)" value="${esc(e.note||'')}" style="flex:1 1 200px;max-width:340px" aria-label="Observación de ${esc(e.name)}">${e.c?`<button type="button" class="btn sm" data-act="ipToPart" data-key="${esc(k)}">+ Repuesto</button>`:''}<button type="button" class="btn sm" data-act="ipToLabor" data-key="${esc(k)}">+ Mano de obra</button><button type="button" class="btn sm danger" data-act="ipRemove" data-key="${esc(k)}">Quitar</button></div>`}).join('')}</div>`;
 }
 function inspHTML(){
   const m=sd.insp||{};
-  const systems=INSP.map(s=>{
+  const moto=inspKind()==='moto',systems=inspCat().map(s=>{
     const c=sysCounts(s.id),open=inspUI.sys[s.id]!==undefined?inspUI.sys[s.id]:(c.r+c.c>0);
     const n=s.groups.reduce((t,g)=>t+g.items.length,0);
     return `<details class="isys" data-sys="${s.id}"${open?' open':''}><summary><span>${esc(s.name)} <span class="hint">(${n} partes)</span></span><span class="cnt" data-cnt="${s.id}">${cntTags(c)}</span></summary><div class="isys-b">${s.groups.map(g=>`<div class="igroup"><div class="igrp"><span>${esc(g.n)}</span><span>Revisar</span><span>Cambiar</span></div>${g.items.map(it=>{
       const key=s.id+'.'+slug(it),e=m[key]||{};
       return `<div class="ip-row${e.r||e.c?' on':''}" data-key="${key}" data-s="${esc(norm(it+' '+g.n+' '+s.name))}"><span>${esc(it)}</span><label class="ipc"><input type="checkbox" data-ip="r" data-key="${key}"${e.r?' checked':''} aria-label="Revisar: ${esc(it)}"></label><label class="ipc"><input type="checkbox" data-ip="c" data-key="${key}"${e.c?' checked':''} aria-label="Cambiar: ${esc(it)}"></label></div>`}).join('')}</div>`).join('')}</div></details>`;
   }).join('');
-  return `<details class="panel sec insp" id="inspMain"${inspUI.open?' open':''}><summary><h3 style="margin:0">Inspección del vehículo: partes a revisar o cambiar</h3><span id="inspCnt" class="cnt" style="display:flex;gap:6px;flex-wrap:wrap">${cntTags(allCounts())}</span></summary>
+  return `<details class="panel sec insp" id="inspMain"${inspUI.open?' open':''}><summary><h3 style="margin:0">Inspección ${moto?'de la moto':'del vehículo'}: partes a revisar o cambiar</h3><span id="inspCnt" class="cnt" style="display:flex;gap:6px;flex-wrap:wrap">${cntTags(allCounts())}</span></summary>
    <div class="insp-body"><p class="hint" style="margin:0 0 10px">Despliega un sistema y marca cada parte que hay que <b>revisar</b>, <b>cambiar</b> o ambas. Las partes marcadas quedan guardadas en el servicio.</p>
-   <div class="toolbar"><input type="search" id="inspQ" placeholder="Buscar una parte (ej. rótula, bujía, caucho, clutch…)" value="${esc(inspUI.q||'')}" aria-label="Buscar parte del vehículo"><button type="button" class="btn sm" data-act="inspExpand">Expandir todo</button><button type="button" class="btn sm" data-act="inspCollapse">Contraer todo</button><label class="chk"><input type="checkbox" id="inspOnly"${inspUI.only?' checked':''}><span>Solo marcadas</span></label><button type="button" class="btn sm danger" data-act="inspClear">Limpiar marcas</button></div>
+   <div class="toolbar"><select id="inspKind" aria-label="Tipo de vehículo a inspeccionar" style="width:auto"><option value="carro"${moto?'':' selected'}>🚗 Carro / camioneta</option><option value="moto"${moto?' selected':''}>🏍️ Moto</option></select><input type="search" id="inspQ" placeholder="${moto?'Buscar una parte (ej. kit de arrastre, pastillas, bujía, variador…)':'Buscar una parte (ej. rótula, bujía, caucho, clutch…)'}" value="${esc(inspUI.q||'')}" aria-label="Buscar parte del vehículo"><button type="button" class="btn sm" data-act="inspExpand">Expandir todo</button><button type="button" class="btn sm" data-act="inspCollapse">Contraer todo</button><label class="chk"><input type="checkbox" id="inspOnly"${inspUI.only?' checked':''}><span>Solo marcadas</span></label><button type="button" class="btn sm danger" data-act="inspClear">Limpiar marcas</button></div>
    ${systems}<div id="inspNoRes" class="empty" hidden>Ninguna parte coincide con la búsqueda.</div><div id="inspSum">${inspSummary()}</div></div></details>`;
 }
 function inspFilter(){
@@ -1334,7 +1415,7 @@ function inspFilter(){
 function inspRefresh(){
   const m=sd.insp||{};
   $$('.ip-row').forEach(r=>{const e=m[r.dataset.key];r.classList.toggle('on',!!(e&&(e.r||e.c)))});
-  INSP.forEach(s=>{const c=$('[data-cnt="'+s.id+'"]');if(c)c.innerHTML=cntTags(sysCounts(s.id))});
+  INSP_ALL.forEach(s=>{const c=$('[data-cnt="'+s.id+'"]');if(c)c.innerHTML=cntTags(sysCounts(s.id))});
   const t=$('#inspCnt');if(t)t.innerHTML=cntTags(allCounts());
   const sm=$('#inspSum');if(sm)sm.innerHTML=inspSummary();
   if(inspUI.only)inspFilter();
@@ -2478,14 +2559,13 @@ async function doRecover(f){
   if(admEm){u=M.admin;isAdm=true}
   else if(rec){const d=curShopId===rec.id?S:loadShopData(rec.id);u=d&&d.users.find(x=>(x.email||'').toLowerCase()===em&&x.active!==false)}
   if((!rec&&!isAdm)||!u||!u.recHash||(await hash(key,u.recSalt))!==u.recHash){throttleFail('rec:'+em);throttleFail('rec:*');return toast('Código, correo o clave de recuperación incorrectos')}
-  if(isAdm&&!rec){let last=null;try{last=localStorage.getItem('st-local-last')}catch(e){}rec=M.shops.find(x=>x.id===last)||M.shops[0]}
-  if(!rec)return toast('Todavía no hay talleres creados');
+  if(!rec&&!isAdm)return toast('Todavía no hay talleres creados');
   if(!isAdm){const ac=shopAccess(rec);if(!ac.ok)return toast(ac.msg)}
   throttleOk('rec:'+em);throttleOk('rec:*');
-  if(curShopId!==rec.id)openShop(rec.id);else resetUi();
+  if(isAdm){if(curShopId)closeShop();else resetUi()}else if(curShopId!==rec.id)openShop(rec.id);else resetUi();
   const uu=isAdm?M.admin:S.users.find(x=>x.id===u.id);
   uu.salt=uid()+uid();uu.hash=await hash(pw,uu.salt);delete uu.hashAlt;uu.mustChange=false;uu.recHash='';uu.recSalt='';
-  setSession(uu.id);uu.lastLogin=new Date().toISOString();authMode='login';view=isAdm?'talleres':'resumen';pendingKey=null;
+  setSession(uu.id);uu.lastLogin=new Date().toISOString();authMode='login';view=isAdm?'adminHome':'resumen';pendingKey=null;
   logAct('Recuperó su contraseña con la clave de recuperación');save();render();
   toast('Contraseña actualizada. Ahora genera tu nueva clave de recuperación.');
 }
@@ -3114,7 +3194,7 @@ function shopDelGo(id){
   if(M.shops.length<2)return toast('No puedes eliminar el único taller');
   const name=r.name,wasCur=curShopId===id;
   M.shops=M.shops.filter(x=>x.id!==id);lsDel(SPFX+id);
-  if(wasCur){curShopId=null;curRec=null;openShop(M.shops[0].id);setSession('__admin__')}
+  if(wasCur){curShopId=null;curRec=null;S=empty();resetUi();setSession('__admin__');view='adminHome'}
   logAct('Eliminó el taller '+name);closeDlg();save();render();toast('Taller «'+name+'» eliminado');
 }
 
@@ -3949,13 +4029,13 @@ async function cloudEnter(user,code){
   if(adm.exists&&adm.data().uid===user.uid){
     await cloudLoadAdmin(user,adm.data());
     let rec=code?M.shops.find(x=>x.code===normCode(code)):null;
-    if(!rec){let last=null;try{last=localStorage.getItem('st-cloud-last')}catch(e){}rec=M.shops.find(x=>x.id===last)||M.shops[0]}
-    if(!rec&&!M.shops.length){
+    if(!M.shops.length){
       rec=newShopRecord('Mi taller',code?normCode(code):genShopCode());rec.sub=newSub(true);
       const d=empty();d.shop.name=rec.name;await cloudCreateShop(rec,d,null);M.shops.push(rec);
     }
-    if(!rec)return {ok:false,msg:BAD};
-    await openShopC(rec.id);meId='__admin__';return {ok:true};
+    if(code&&!rec)return {ok:false,msg:BAD};
+    if(rec&&code)await openShopC(rec.id);          // escribió el código de un taller: entra directo a él
+    meId='__admin__';return {ok:true};              // si no, aterriza en su consola de administración
   }
   const pf=await fdb.doc('users/'+user.uid).get();
   if(!pf.exists)return {ok:false,msg:'Esta cuenta no pertenece a ningún taller. Comunícate con el administrador.',access:true};
@@ -3992,7 +4072,7 @@ async function cloudBoot(){
   if(user){
     let r;try{r=await cloudEnter(user,null)}catch(e){r={ok:false,msg:'No se pudo abrir tu sesión ('+cloudErr(e)+')'}}
     if(!r.ok&&!r.pending){try{await fauth.signOut()}catch(e){}meId=null;setPublic(cloud.pub);if(r.msg)setTimeout(()=>toast(r.msg),400)}
-    else if(r.ok&&meId==='__admin__')view='talleres';
+    else if(r.ok&&meId==='__admin__')view='adminHome';
   }
   try{window.addEventListener('beforeunload',e=>{if(cloud.dirty||cloud.busy){e.preventDefault();e.returnValue=''}})}catch(e){}
 }
@@ -4024,7 +4104,7 @@ async function cloudLogin(f){
     return toast(r.msg);
   }
   throttleOk('login:'+em);throttleOk('login:*');
-  authMode='login';view=meId==='__admin__'?'talleres':'resumen';logAct('Inició sesión');save();render();
+  authMode='login';view=meId==='__admin__'?'adminHome':'resumen';logAct('Inició sesión');save();render();
 }
 async function cloudRecover(f){
   const em=f.elements.email.value.trim().toLowerCase();
@@ -4103,7 +4183,7 @@ async function cloudGoogleLogin(){
     if(!r.access)return toast('El código no corresponde a esa cuenta de Google.');
     return toast(r.msg);
   }
-  authMode='login';view=meId==='__admin__'?'talleres':'resumen';logAct('Inició sesión con Google');save();render();
+  authMode='login';view=meId==='__admin__'?'adminHome':'resumen';logAct('Inició sesión con Google');save();render();
 }
 async function cloudGoogleSignup(){
   const f=$('#signupForm');if(!f)return;
@@ -4168,7 +4248,7 @@ async function cloudSetupFinish(){
   const code=p.code;cloud.pending=null;
   const r=await cloudEnter(user,code);
   if(!r.ok)return toast(r.msg);
-  authMode='login';view='talleres';render();
+  authMode='login';view='adminHome';render();
   toast('Cuenta de administrador lista. El código de tu primer taller es '+showCode(code));
 }
 async function cloudPass(f){
@@ -4215,7 +4295,7 @@ async function cloudShopDel(id){
     await fdb.doc('codes/'+r.code).delete();await fdb.doc('shops/'+id).delete();
   }catch(e){return toast('No se pudo eliminar: '+cloudErr(e))}
   M.shops=M.shops.filter(x=>x.id!==id);delete cloud.lastRec[id];delete cloud.lastCode[id];
-  if(wasCur){curShopId=null;curRec=null;await openShopC(M.shops[0].id);meId='__admin__'}
+  if(wasCur){cloudDetach();closeShop();meId='__admin__';view='adminHome'}
   logAct('Eliminó el taller '+name);closeDlg();save();render();toast('Taller «'+name+'» eliminado');
 }
 async function cloudRateAll(){
@@ -4310,7 +4390,7 @@ function pickHTML(){
   }
   const vs=cVehs(c.id);
   return `<div class="picked"><div class="grow"><b>${esc(cName(c))}</b><div class="hint">${esc(c.idType)}: ${esc(c.idNum)} · ${esc((c.phones||[]).join(' / '))}</div></div><button type="button" class="btn sm" data-act="changeClient">Cambiar cliente</button></div>
-   ${vs.length?sel('Vehículo','vehicleId',[['','Selecciona un vehículo']].concat(vs.map(v=>[v.id,v.plate+' · '+vLabel(v)+' · '+kmShort(v)])),sd.vehicleId):`<div class="hint">Este cliente no tiene vehículos registrados.</div>`}
+   ${vs.length?sel('Vehículo','vehicleId',[['','Selecciona un vehículo']].concat(vs.map(v=>[v.id,(v.vkind==='moto'?'🏍️ ':'')+v.plate+' · '+vLabel(v)+' · '+kmShort(v)])),sd.vehicleId):`<div class="hint">Este cliente no tiene vehículos registrados.</div>`}
    <div class="hint" id="kmHint" style="margin-top:6px">${kmHintHTML()}</div>
    ${can('clients.edit')?`<div class="actions" style="margin-top:8px"><button type="button" class="btn sm" data-act="addVehicle" data-id="${c.id}">+ Agregar ${vs.length?'otro ':''}vehículo a este cliente</button></div>`:''}`;
 }
@@ -4391,7 +4471,7 @@ async function saveService(){
   let s=prevSvc;
   if(!s){s={id:uid()};S.services.push(s)}
   const wasDone=s.status==='terminado';
-  Object.assign(s,{vehicleId:vid,date:rd(form,'date')||today(),status:rd(form,'status'),km:kmNew,desc,type:rd(form,'type'),mechanicId:rd(form,'mechanicId'),labor,parts,tot,inspection:Object.keys(sd.insp||{}).map(k=>Object.assign({key:k},sd.insp[k]))});
+  Object.assign(s,{vehicleId:vid,date:rd(form,'date')||today(),status:rd(form,'status'),km:kmNew,desc,type:rd(form,'type'),mechanicId:rd(form,'mechanicId'),vkind:sd.vkind||'',labor,parts,tot,inspection:Object.keys(sd.insp||{}).map(k=>Object.assign({key:k},sd.insp[k]))});
   labor.forEach(l=>{if(l.desc){const ci=labInfo(l.desc);S.catalog.labor[l.desc]={price:l.price,hours:num(l.hours)||ci.hours||0}}});
   parts.forEach(p=>{if(p.desc){const c0=S.catalog.parts[p.desc]||{};S.catalog.parts[p.desc]=Object.assign({},c0,{price:p.price,cost:num(p.cost)||num(c0.cost)||0})}});
   syncStock(s);assignNo(s);logAct((id?'Editó ':'Creó ')+(isQuote(s)?'el presupuesto ':'el servicio ')+docNo(s)+' · '+(v?v.plate:''));
@@ -4772,6 +4852,205 @@ document.addEventListener('change',e=>{
   if(t.id==='buySt'){buySt=t.value;render()}else if(t.id==='buyProv'){buyProv=t.value;render()}
   else if(t.id==='totSt'){totSt=t.value;render()}else if(t.id==='totProv'){totProv=t.value;render()}
 });
+/* ---------- Consola del administrador ----------
+   Cuando el administrador entra, aterriza en su propia interfaz (sin taller abierto): panel principal, talleres, usuarios,
+   suscripciones, pagos, avisos, actividad y configuración. Al «Entrar» a un taller ve la app del taller con una barra para volver. */
+const admMode=()=>{const u=me();return !!u&&isAdminUser(u)&&!curShopId};
+const admInShop=()=>{const u=me();return !!u&&isAdminUser(u)&&!!curShopId};
+const ADM_VIEWS=['adminHome','talleres','admUsuarios','suscripciones','pagos','avisos','actividad','sistema'];
+const ADM_NAV=[
+ ['adminHome','Panel principal',()=>true],
+ ['talleres','Talleres',()=>true],
+ ['admUsuarios','Usuarios',()=>true],
+ ['suscripciones','Suscripciones',()=>true],
+ ['pagos','Pagos',()=>true],
+ ['avisos','Avisos',()=>true],
+ ['actividad','Actividad',()=>true],
+ ['sistema','Configuración',()=>true]
+];
+let admU={list:null,loading:false,q:'',shop:''},admAct={f:'todo',q:''},payF='todos',annHidden={};
+try{annHidden=JSON.parse(sessionStorage.getItem('st-ann')||'{}')}catch(e){}
+function admBarHTML(){
+  return `<div class="admbar"><span>🛡️ <b>Administrando «${esc(S.shop.name)}»</b>${curRec?' · código <span class="code">'+esc(showCode(curRec.code))+'</span> '+subTag(subInfo(curRec)):''}</span><button class="btn sm primary" data-act="admHome">← Volver a la consola</button></div>`;
+}
+async function admHome(){
+  if(curShopId){
+    try{if(CLOUD){await cloudFlushNow();cloudDetach();closeShop();cloudRefreshShops().then(()=>{if(admMode())render()}).catch(()=>{})}else{save();closeShop()}}catch(e){toast('No se pudo cerrar el taller: '+cloudErr(e));return}
+  }
+  setSession('__admin__');view='adminHome';render();window.scrollTo(0,0);
+}
+const admDay=d=>{try{return d&&d.toDate?ymd(d.toDate()):''}catch(e){return ''}};
+function admFeed(){
+  const out=[];
+  M.shops.forEach(r=>{
+    if(r.created)out.push({d:String(r.created),t:'alta',shop:r.name,id:r.id,txt:'Se registró el taller'+(r.signup?' (cuenta nueva)':' (creado por el administrador)')+(r.owner&&r.owner.name?' · '+r.owner.name:'')});
+    ((r.sub&&r.sub.history)||[]).forEach(h=>{
+      const k=h.type,t=k==='pago'?'pago':(k==='bloqueo'||k==='habilitacion')?'bloqueo':'plan';
+      out.push({d:String(h.date||''),t,shop:r.name,id:r.id,txt:(SUB_EV[k]||k)+(k==='pago'?' · '+usd(h.amount)+(h.method?' · '+h.method:'')+(h.ref?' · ref. '+h.ref:''):'')+(h.days?' · '+h.days+' días':'')+(h.note?' · '+h.note:'')+(h.by?' (por '+h.by+')':'')});
+    });
+  });
+  (cloud.pays||[]).forEach(x=>{const r=M.shops.find(z=>z.id===x.shopId);out.push({d:payDay(x)||String(x.payDate||''),t:'reporte',shop:r?r.name:'(taller eliminado)',id:x.shopId,txt:'Pago reportado '+usd(x.amount)+' · '+(x.method||'')+' · ref. '+(x.ref||'')+' → '+(PAY_ST[x.status]||x.status)})});
+  return out.sort((a,b)=>b.d.localeCompare(a.d));
+}
+function vAdminHome(){
+  const c=subCounts(),rev=subRevenue(),price=num((M.billing||{}).price);
+  const rows=M.shops.map(r=>({r,i:subInfo(r),st:shopStats(r)}));
+  const pend=(cloud.pays||[]).filter(x=>x.status==='pendiente').length;
+  const nuevos=M.shops.filter(r=>r.created&&dDiff(today(),String(r.created))<=7).length;
+  const inact=rows.filter(x=>x.r.active!==false&&x.st.last&&dDiff(today(),ymd(new Date(x.st.last)))>30).length;
+  const pagaron=M.shops.filter(r=>subPaidTotal(r)>0).length,conv=M.shops.length?Math.round(pagaron/M.shops.length*100):0;
+  const mrr=price*rows.filter(x=>(x.i.state==='activo'||x.i.state==='porvencer')&&!x.i.courtesy).length;
+  const kp=(l,v,sub)=>`<div class="kpi"><span>${l}</span><b>${v}</b>${sub?'<small class="hint">'+sub+'</small>':''}</div>`;
+  const u=me();
+  let h=head('Panel principal','Hola, '+esc((u&&u.name||'').split(' ')[0]||'administrador')+'. Aquí ves el estado de toda la aplicación y lo que necesita tu atención.',
+   '<button class="btn primary" data-act="shopNew">Nuevo taller</button>'+(CLOUD?'<button class="btn" data-act="admRefresh">Actualizar</button>':''));
+  h+=CLOUD?'<div class="note" style="margin:0 0 12px"><span>☁️ <b>Conectado a Firebase:</b> ves todos los talleres de la nube, desde cualquier navegador.</span></div>':'<div class="note" style="margin:0 0 12px"><span>⚠️ <b>Modo local:</b> solo ves los talleres creados en este navegador. Publica la app con tu <code>firebase-config.js</code> real para administrar todos.</span></div>';
+  const cards=[];
+  if(pend)cards.push(['warn','💳 <b>'+pend+'</b> '+(pend===1?'pago esperando verificación':'pagos esperando verificación'),'<button class="btn sm primary" data-act="admGo" data-v="pagos">Verificar pagos</button>']);
+  if(c.vencido)cards.push(['bad','⛔ <b>'+c.vencido+'</b> '+(c.vencido===1?'taller con la suscripción vencida':'talleres con la suscripción vencida'),'<button class="btn sm" data-act="admGo" data-v="suscripciones" data-f="vencido">Ver vencidos</button>']);
+  if(c.warn)cards.push(['warn','⏳ <b>'+c.warn+'</b> '+(c.warn===1?'suscripción por vencer':'suscripciones por vencer')+' (pronto)','<button class="btn sm" data-act="admGo" data-v="suscripciones" data-f="porvencer">Ver por vencer</button>']);
+  if(c.bloqueado)cards.push(['','🔒 <b>'+c.bloqueado+'</b> '+(c.bloqueado===1?'taller bloqueado':'talleres bloqueados'),'<button class="btn sm" data-act="admGo" data-v="suscripciones" data-f="bloqueado">Ver bloqueados</button>']);
+  if(nuevos)cards.push(['ok','🆕 <b>'+nuevos+'</b> '+(nuevos===1?'taller nuevo':'talleres nuevos')+' en los últimos 7 días','<button class="btn sm" data-act="admGo" data-v="talleres">Ver talleres</button>']);
+  if(inact)cards.push(['','😴 <b>'+inact+'</b> '+(inact===1?'taller activo sin actividad':'talleres activos sin actividad')+' en 30 días','<button class="btn sm" data-act="admGo" data-v="talleres">Ver talleres</button>']);
+  if(!cards.length)cards.push(['ok','✅ <b>Todo en orden.</b> No hay pagos por verificar ni suscripciones en riesgo.','']);
+  h+='<div class="admcards">'+cards.map(x=>`<div class="admcard ${x[0]}"><span>${x[1]}</span>${x[2]}</div>`).join('')+'</div>';
+  h+='<div class="kpis">'+kp('Talleres',c.total,rows.filter(x=>x.r.active!==false).length+' activos')+kp('Usuarios en total',sum(rows,x=>x.st.users))+kp('En prueba',c.prueba)+kp('Con suscripción pagada',c.activo)+kp('Cobrado este mes',usd(rev.mes))+kp('Cobrado en total',usd(rev.tot))+(price>0?kp('Ingreso mensual estimado',usd(mrr),'precio '+usd(price)+' × pagados'):'')+kp('Prueba → pago',conv+'%',pagaron+' de '+M.shops.length+' talleres')+'</div>';
+  const months=[];for(let k=5;k>=0;k--){const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-k);months.push(ymd(d).slice(0,7))}
+  const alt={};M.shops.forEach(r=>{const k=String(r.created||'').slice(0,7);alt[k]=(alt[k]||0)+1});
+  const mxA=Math.max(1,...months.map(m=>alt[m]||0)),mxR=Math.max(1,...months.map(m=>rev.by[m]||0));
+  h+=`<div class="admcards" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))"><section class="panel sec" style="margin:0"><h3>Talleres nuevos por mes</h3>${months.map(m=>`<div class="brow"><span>${esc(m)}</span><i style="width:${Math.max(2,(alt[m]||0)/mxA*100)}%"></i><b>${alt[m]||0}</b></div>`).join('')}</section><section class="panel sec" style="margin:0"><h3>Cobros de suscripciones por mes</h3>${months.map(m=>`<div class="brow"><span>${esc(m)}</span><i style="width:${Math.max(2,(rev.by[m]||0)/mxR*100)}%"></i><b>${esc(usd(rev.by[m]||0))}</b></div>`).join('')}</section></div>`;
+  h+='<section class="panel sec"><h3>Accesos rápidos</h3><div class="inl" style="flex-wrap:wrap"><button class="btn" data-act="admGo" data-v="avisos">Enviar un aviso a todos</button><button class="btn" data-act="subConfig">Plan y datos de pago</button><button class="btn" data-act="rateAll">Aplicar la tasa a todos</button><button class="btn" data-act="backupEverything">Respaldo de todos</button><button class="btn" data-act="admGo" data-v="admUsuarios">Buscar un usuario</button><button class="btn" data-act="admGo" data-v="sistema">Configuración</button></div></section>';
+  const att=rows.filter(x=>x.r.active!==false&&(x.i.state==='vencido'||(x.i.ok&&x.i.warn&&!x.i.courtesy))).sort((a,b)=>(a.i.left==null?-1e6:a.i.left)-(b.i.left==null?-1e6:b.i.left)).slice(0,8);
+  if(att.length)h+=`<section class="panel sec"><h3>Talleres que requieren atención</h3><div class="tablewrap"><table><thead><tr><th>Taller</th><th>Estado</th><th>Tiempo</th><th></th></tr></thead><tbody>${att.map(({r,i})=>`<tr><td><b>${esc(r.name)}</b> <span class="code">${esc(showCode(r.code))}</span><div class="hint">${esc((r.owner&&r.owner.name)||'')} ${esc((r.owner&&r.owner.email)||'')}</div></td><td>${subTag(i)}</td><td>${subLeftHTML(i)}</td><td class="num"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap"><button class="btn sm primary" data-act="admGo" data-v="suscripciones" data-q="${esc(r.name)}">Gestionar</button><button class="btn sm" data-act="shopEnter" data-id="${r.id}">Entrar</button></div></td></tr>`).join('')}</tbody></table></div></section>`;
+  const fe=admFeed().slice(0,8);
+  h+=`<section class="panel sec"><div class="top" style="margin-bottom:8px"><h3 style="margin:0">Actividad reciente</h3><button class="btn sm" data-act="admGo" data-v="actividad">Ver todo</button></div>${fe.length?'<div class="list">'+fe.map(x=>`<div class="row"><div class="s" style="min-width:90px">${esc(fmtDate(x.d))}</div><div><b>${esc(x.shop)}</b> · ${esc(x.txt)}</div></div>`).join('')+'</div>':'<div class="empty">Aún no hay actividad.</div>'}</section>`;
+  return h;
+}
+function vPagos(){
+  let h=head('Pagos','Pagos de suscripción que reportan los talleres: verifica que el dinero llegó y activa su acceso',CLOUD?'<button class="btn" data-act="admRefresh">Actualizar</button>':'');
+  if(!CLOUD)return h+'<section class="panel"><div class="empty">Los reportes de pago de los talleres funcionan en modo nube (Firebase). En modo local registra los pagos desde <b>Suscripciones</b>.</div></section>';
+  const all=cloud.pays||[],ver=all.filter(x=>x.status==='verificado'),mes=today().slice(0,7);
+  const vm=ver.filter(x=>(admDay(x.reviewedAt)||payDay(x)||'').slice(0,7)===mes);
+  h+=`<div class="kv"><span>Por verificar<b>${all.filter(x=>x.status==='pendiente').length}</b></span><span>Verificados este mes<b>${vm.length} · ${esc(usd(sum(vm,x=>num(x.amount))))}</b></span><span>Verificados en total<b>${ver.length} · ${esc(usd(sum(ver,x=>num(x.amount))))}</b></span><span>Rechazados<b>${all.filter(x=>x.status==='rechazado').length}</b></span></div>`;
+  h+=payPanelHTML();
+  const chips=[['todos','Todos'],['verificado','Verificados'],['rechazado','Rechazados'],['pendiente','Pendientes']];
+  const sn=x=>{const r=M.shops.find(z=>z.id===x.shopId);return r?r.name:'(taller eliminado)'};
+  const list=all.filter(x=>payF==='todos'||x.status===payF).slice(0,200);
+  h+=`<section class="panel sec"><h3>Historial de pagos reportados</h3><div class="toolbar">${chipsHTML(chips,payF,'payFilter','t')}</div>${list.length?`<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Taller</th><th>Monto</th><th>Referencia</th><th>Estado</th></tr></thead><tbody>${list.map(x=>`<tr><td>${esc(fmtDate(payDay(x)||x.payDate))}</td><td>${esc(sn(x))}<div class="hint">${esc(x.userName||'')} ${esc(x.email||'')}</div></td><td>${esc(usd(x.amount))} · ${esc(x.method||'')}</td><td><span class="code">${esc(x.ref||'')}</span></td><td>${payTag(x.status)}${x.reason?'<div class="hint">'+esc(x.reason)+'</div>':''}${x.reviewedBy?'<div class="hint">Por '+esc(x.reviewedBy)+'</div>':''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No hay pagos con este filtro.</div>'}</section>`;
+  return h;
+}
+/* --- usuarios de todos los talleres --- */
+async function admLoadUsers(){
+  const out=[];
+  if(CLOUD){
+    const q=await fdb.collection('users').get();
+    q.docs.forEach(d=>{const x=d.data();out.push({id:d.id,shopId:x.shopId,name:x.name||'',email:(x.email||'').toLowerCase(),active:true,last:''})});
+  }else{
+    M.shops.forEach(r=>{const d=shopDataOf(r);((d&&d.users)||[]).forEach(u=>out.push({id:u.id,shopId:r.id,name:u.name||'',email:(u.email||u.username||'').toLowerCase(),active:u.active!==false,last:u.lastLogin||''}))});
+  }
+  admU.list=out;
+}
+function admUserList(){
+  if(admU.list===null)return [];
+  const q=norm((admU.q||'').trim());
+  return admU.list.filter(x=>{
+    if(admU.shop&&x.shopId!==admU.shop)return false;
+    if(!q)return true;
+    const r=M.shops.find(z=>z.id===x.shopId)||{};
+    return norm([x.name,x.email,r.name,r.code].join(' ')).includes(q)||compact(r.code||'').includes(compact(q));
+  }).sort((a,b)=>(a.name||a.email).localeCompare(b.name||b.email,'es'));
+}
+function admUsersRows(){
+  const a=admUserList();
+  if(!a.length)return '<tr><td colspan="5" class="empty">No hay usuarios con estos filtros.</td></tr>';
+  return a.slice(0,300).map(x=>{const r=M.shops.find(z=>z.id===x.shopId);return `<tr><td><b>${esc(x.name||'—')}</b><div class="hint">${esc(x.email||'—')}</div></td><td>${r?esc(r.name)+' <span class="code">'+esc(showCode(r.code))+'</span>':'<span class="hint">(taller eliminado)</span>'}</td><td>${x.active?'<span class="tag pagada">Activo</span>':'<span class="tag anulada">Desactivado</span>'}</td><td>${x.last?esc(fmtDate(String(x.last).slice(0,10))):'—'}</td><td class="num"><div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">${r?`<button class="btn sm" data-act="shopUsers" data-id="${r.id}">Abrir taller</button>`:''}${CLOUD&&x.email?`<button class="btn sm" data-act="admReset" data-email="${esc(x.email)}">Restablecer contraseña</button>`:''}</div></td></tr>`}).join('');
+}
+function vAdmUsuarios(){
+  if(admU.list===null&&!admU.loading){admU.loading=true;admLoadUsers().catch(e=>{admU.list=[];toast('No se pudo cargar los usuarios: '+cloudErr(e))}).then(()=>{admU.loading=false;if(view==='admUsuarios')render()})}
+  let h=head('Usuarios','Todas las personas con acceso a algún taller. Desde aquí abres su taller para cambiar permisos'+(CLOUD?' o les envías un correo para restablecer la contraseña.':'.'),'<button class="btn" data-act="admCopyMails">Copiar correos</button><button class="btn" data-act="admUsersLoad">Actualizar</button>');
+  if(admU.list===null)return h+'<section class="panel"><div class="empty">Cargando usuarios…</div></section>';
+  const shops=M.shops.slice().sort((a,b)=>a.name.localeCompare(b.name,'es'));
+  h+=`<div class="kv"><span>Usuarios<b>${admU.list.length}</b></span><span>Talleres<b>${M.shops.length}</b></span></div>`;
+  h+=`<div class="toolbar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="admUq" type="search" placeholder="Buscar por nombre, correo, taller o código…" value="${esc(admU.q)}" style="min-width:300px;flex:1;${SALE_IN}"><select id="admUshop" aria-label="Taller" style="${SALE_IN};width:auto;min-width:170px">${[['','Todos los talleres']].concat(shops.map(r=>[r.id,r.name])).map(x=>`<option value="${esc(x[0])}" ${admU.shop===x[0]?'selected':''}>${esc(x[1])}</option>`).join('')}</select></div>`;
+  h+=`<section class="panel"><div class="tablewrap"><table><thead><tr><th>Usuario</th><th>Taller</th><th>Estado</th><th>Último ingreso</th><th></th></tr></thead><tbody id="admUbody">${admUsersRows()}</tbody></table></div></section>`;
+  h+='<p class="hint" style="margin-top:10px">'+(CLOUD?'El correo de restablecimiento lo envía Firebase al usuario. Desactivar o cambiar permisos de una persona se hace entrando a su taller (botón «Abrir taller»).':'En modo local los usuarios viven en cada navegador. Para ver todos los talleres desde cualquier lugar, conecta Firebase.')+'</p>';
+  return h;
+}
+async function admReset(email){
+  if(!CLOUD||!email)return;
+  if(!await ask('¿Enviar un correo de restablecimiento de contraseña a '+email+'?','Enviar'))return;
+  try{await fauth.sendPasswordResetEmail(email);toast('Enviamos el enlace de restablecimiento a '+email)}
+  catch(e){toast('No se pudo enviar ('+cloudErr(e)+')')}
+}
+/* --- avisos a todos los talleres --- */
+const annGet=()=>CLOUD?((cloud.pub||{}).announcement||null):(M.announce||null);
+const annActive=a=>!!a&&!!a.text&&(!a.until||String(a.until)>=today());
+const ANN_LV={info:['📢','Información'],aviso:['⚠️','Aviso'],importante:['🚨','Importante']};
+function annBannerHTML(){
+  const a=annGet();if(!annActive(a)||annHidden[a.id])return '';
+  const lv=ANN_LV[a.level]||ANN_LV.info;
+  return `<div class="note" style="${a.level==='importante'?'border-color:#d9534f;background:#fdecea':''}"><span>${lv[0]} <b>${esc(lv[1])}:</b> ${esc(a.text)}</span><button class="btn sm" data-act="annHide" data-id="${esc(a.id)}">Entendido</button></div>`;
+}
+async function annPublish(){
+  const f=$('#annf');if(!f)return;
+  const text=f.elements.text.value.trim();
+  if(text.length<5)return toast('Escribe el aviso (mínimo 5 caracteres)');
+  const a={id:uid(),text:text.slice(0,300),level:f.elements.level.value||'info',until:f.elements.until.value||'',at:new Date().toISOString()};
+  if(a.until&&a.until<today())return toast('La fecha de vigencia ya pasó');
+  try{if(CLOUD){await fdb.doc('config/public').update({announcement:a});cloud.pub=Object.assign({},cloud.pub,{announcement:a})}else{M.announce=a;save()}}
+  catch(e){return toast('No se pudo publicar ('+cloudErr(e)+')')}
+  logAct('Publicó un aviso para todos los talleres');render();toast('Aviso publicado');
+}
+async function annRemove(){
+  try{if(CLOUD){await fdb.doc('config/public').update({announcement:firebase.firestore.FieldValue.delete()});const p=Object.assign({},cloud.pub);delete p.announcement;cloud.pub=p}else{delete M.announce;save()}}
+  catch(e){return toast('No se pudo quitar el aviso ('+cloudErr(e)+')')}
+  render();toast('Aviso retirado');
+}
+function vAvisos(){
+  const a=annGet(),act=annActive(a);
+  let h=head('Avisos','Un mensaje que verán todos los talleres en la parte superior de la app (mantenimiento, novedades, recordatorios de pago…)','');
+  if(!CLOUD)h+='<div class="note" style="margin:0 0 12px"><span>⚠️ En modo local el aviso solo se ve en este navegador.</span></div>';
+  h+=`<section class="panel sec"><h3>Aviso actual</h3>${act?`<div class="note" style="margin:0 0 10px"><span>${ANN_LV[a.level][0]} <b>${esc(ANN_LV[a.level][1])}:</b> ${esc(a.text)}</span></div><div class="hint">Publicado el ${esc(fmtFull(String(a.at||'').slice(0,10)))}${a.until?' · vigente hasta el '+esc(fmtFull(a.until)):' · sin fecha de vencimiento'}</div><div class="inl" style="margin-top:8px"><button class="btn danger" data-act="annRemove">Retirar el aviso</button></div>`:'<div class="empty">No hay ningún aviso publicado'+(a&&a.text?' (el anterior ya venció)':'')+'.</div>'}</section>`;
+  h+=`<form id="annf" class="panel sec" novalidate><h3>${act?'Reemplazar por un aviso nuevo':'Publicar un aviso'}</h3><div class="fgrid">${sel('Tipo','level',[['info','📢 Información'],['aviso','⚠️ Aviso'],['importante','🚨 Importante']],'info')}${fld('Visible hasta (opcional)','until','','date','min="'+today()+'"')}<label class="f full"><span>Mensaje (máx. 300 caracteres)</span><textarea name="text" maxlength="300" placeholder="Ej.: Mañana de 2:00 a 3:00 a. m. haremos mantenimiento; la app podría no estar disponible."></textarea></label></div><div class="inl" style="margin-top:10px"><button type="button" class="btn primary" data-act="annPublish">Publicar aviso</button></div><p class="hint" style="margin-top:8px">Solo hay un aviso activo a la vez: publicar uno nuevo reemplaza al anterior. Cada persona puede cerrarlo con «Entendido» y lo verá de nuevo al volver a entrar si sigue vigente.${CLOUD?' Los talleres con la app abierta lo ven en unos minutos.':''}</p></form>`;
+  return h;
+}
+/* --- actividad de toda la plataforma --- */
+function vActividad(){
+  const chips=[['todo','Todo'],['alta','Altas'],['pago','Pagos'],['reporte','Reportes de pago'],['plan','Planes y extensiones'],['bloqueo','Bloqueos']];
+  const all=admFeed(),list=all.filter(x=>admAct.f==='todo'||x.t===admAct.f).slice(0,250);
+  let h=head('Actividad','Línea de tiempo de altas de talleres, pagos, extensiones y bloqueos de toda la aplicación','');
+  h+=`<div class="toolbar">${chipsHTML(chips,admAct.f,'actFilter','t')}</div>`;
+  h+=`<section class="panel">${list.length?`<div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Taller</th><th>Evento</th><th></th></tr></thead><tbody>${list.map(x=>`<tr><td>${esc(fmtDate(x.d))}</td><td><b>${esc(x.shop)}</b></td><td>${esc(x.txt)}</td><td class="num">${M.shops.some(r=>r.id===x.id)?`<button class="btn sm" data-act="admGo" data-v="suscripciones" data-q="${esc(x.shop)}">Gestionar</button>`:''}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">No hay actividad con este filtro.</div>'}</section>`;
+  return h;
+}
+/* --- configuración y estado del servicio --- */
+function vSistema(){
+  const pid=(FBCFG&&FBCFG.projectId)||'',base='https://console.firebase.google.com/project/'+encodeURIComponent(pid);
+  const b=M.billing||{};
+  let h=head('Configuración','Plan de suscripción, tasa, respaldos y estado del servicio','');
+  h+=`<section class="panel sec"><h3>Plan y cobros</h3><div class="kv"><span>Precio mensual<b>${num(b.price)>0?esc(usd(b.price)):'—'}</b></span><span>Prueba gratis<b>${trialDays()} días</b></span><span>Contacto de pagos<b style="font-size:15px">${esc(b.contact||'—')}</b></span></div><div class="inl" style="margin-top:10px"><button class="btn primary" data-act="subConfig">Editar plan y datos de pago</button><button class="btn" data-act="admGo" data-v="suscripciones">Ir a Suscripciones</button></div></section>`;
+  h+=`<section class="panel sec"><h3>Tasa del día</h3><p class="hint">Aplica la tasa del día a todos los talleres a la vez.</p><div class="inl"><button class="btn" data-act="rateAll">Aplicar la tasa a todos</button></div></section>`;
+  h+=`<section class="panel sec"><h3>Respaldos</h3><p class="hint">Descarga una copia de todos los talleres o restaura desde un archivo. Hazlo con regularidad y guárdalo fuera de la app.</p><div class="inl"><button class="btn" data-act="backupEverything">Respaldo de todos los talleres</button><button class="btn" data-act="restoreAllPick">Restaurar todos</button><input type="file" id="restoreAllFile" accept=".json,application/json" hidden>${lstBtns('subs')}</div></section>`;
+  h+=`<section class="panel sec"><h3>Estado del servicio</h3><div class="kv"><span>Modo<b style="font-size:16px">${CLOUD?'Nube (Firebase)':'Local (este navegador)'}</b></span><span>Talleres<b>${M.shops.length}</b></span>${CLOUD?`<span>Pagos por verificar<b>${(cloud.pays||[]).filter(x=>x.status==='pendiente').length}</b></span>`:''}<span>Versión de términos<b style="font-size:16px">${esc(LEGAL_VER)}</b></span></div><div class="hint" style="margin-top:8px">Administrador: ${esc((M.admin&&M.admin.email)||ADMIN_EMAIL||'')}${CLOUD&&pid?' · Proyecto Firebase: <span class="code">'+esc(pid)+'</span>':''}</div>${CLOUD&&pid?`<div class="inl" style="margin-top:10px;flex-wrap:wrap"><a class="btn" href="${base}/authentication/users" target="_blank" rel="noopener">Cuentas (Authentication)</a><a class="btn" href="${base}/firestore/data" target="_blank" rel="noopener">Base de datos (Firestore)</a><a class="btn" href="${base}/firestore/rules" target="_blank" rel="noopener">Reglas de seguridad</a><a class="btn" href="${base}/usage" target="_blank" rel="noopener">Uso y cuotas</a></div>`:''}</section>`;
+  h+=`<section class="panel sec"><h3>Legal y cuenta</h3><div class="inl" style="flex-wrap:wrap"><button class="btn" data-act="legal" data-k="terms">Ver Términos y Condiciones</button><button class="btn" data-act="legal" data-k="privacy">Ver Política de Privacidad</button><button class="btn" data-act="myAccount">Mi cuenta (contraseña y datos)</button></div></section>`;
+  return h;
+}
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='admUq'){admU.q=t.value;const b=$('#admUbody');if(b)b.innerHTML=admUsersRows()}
+});
+document.addEventListener('change',e=>{
+  const t=e.target;
+  if(t.id==='admUshop'){admU.shop=t.value;render()}
+});
+setInterval(async()=>{
+  if(!CLOUD||!meId||meId==='__admin__'||typeof fdb==='undefined'||!fdb)return;
+  try{
+    const d=await fdb.doc('config/public').get();if(!d.exists)return;
+    const a=d.data().announcement||null,o=(cloud.pub||{}).announcement||null;
+    if(JSON.stringify(a)!==JSON.stringify(o)){cloud.pub=Object.assign({},cloud.pub,d.data());if(!a)delete cloud.pub.announcement;const dl=$('#dlg');if(!(dl&&dl.open)&&!['servicioForm','clienteForm'].includes(view))render()}
+  }catch(e){}
+},300000);
 /* ---------- Facturas ---------- */
 function invItems(s){
   const it=[];
@@ -5232,7 +5511,7 @@ function vAjustes(){
 
 /* ---------- Acciones ---------- */
 const A={
-  nav:d=>{go(d.v);if((d.v==='talleres'||d.v==='suscripciones')&&CLOUD&&meId==='__admin__'){const v0=d.v;cloudRefreshShops().then(()=>{if(view===v0)render()}).catch(()=>{})}else if(d.v==='ajustes'&&CLOUD&&meId!=='__admin__')payLoadMine().then(()=>{if(view==='ajustes')render()}).catch(()=>{})},
+  nav:d=>{if(d.v==='adminHome'&&admInShop())return admHome();go(d.v);if(['talleres','suscripciones','adminHome','pagos','actividad'].includes(d.v)&&CLOUD&&meId==='__admin__'){const v0=d.v;cloudRefreshShops().then(()=>{if(view===v0)render()}).catch(()=>{})}else if(d.v==='ajustes'&&CLOUD&&meId!=='__admin__')payLoadMine().then(()=>{if(view==='ajustes')render()}).catch(()=>{})},
   close:closeDlg,
   googleLogin:()=>cloudGoogleLogin(),googleSignup:()=>cloudGoogleSignup(),
   logout:()=>{if(CLOUD)return cloudLogout();setSession(null);closeShop();closeDlg();render()},
@@ -5268,6 +5547,16 @@ const A={
   hideCodeNotice:()=>{M.codeNotice=false;saveMaster();render()},
   shopNew:()=>shopModal(),shopPerms:d=>shopModal(d.id),
   legal:d=>legalModal(d.k),
+  admHome:()=>admHome(),
+  admGo:d=>{if(d.f)sbs.f=d.f;if(d.q!=null){sbs.q=d.q;sbs.f='todos'}go(d.v)},
+  admRefresh:async()=>{try{if(CLOUD){await cloudRefreshShops();admU.list=null}}catch(e){toast('No se pudo actualizar ('+cloudErr(e)+')');return}render();toast('Datos actualizados')},
+  admUsersLoad:()=>{admU.list=null;render()},
+  admCopyMails:()=>{const a=admUserList().map(x=>x.email).filter(Boolean);if(!a.length)return toast('No hay correos para copiar');copy(a.join(', '),a.length+' correos copiados')},
+  admReset:d=>admReset(d.email),
+  annPublish:()=>annPublish(),annRemove:()=>annRemove(),
+  annHide:d=>{annHidden[d.id]=1;try{sessionStorage.setItem('st-ann',JSON.stringify(annHidden))}catch(e){}render()},
+  actFilter:d=>{admAct.f=d.t;render()},payFilter:d=>{payF=d.t;render()},
+
   buyTab:d=>{buyTab=d.t;render()},buyNew:()=>buyNew(),totNew:()=>totNew(),
   buyAddRow:()=>{const b=$('#buyRows');if(b){b.insertAdjacentHTML('beforeend',buyRowHTML());buyCalc()}},
   buyDelRow:(d,el)=>{const b=$('#buyRows');if(!b)return;if(b.rows.length>1)el.closest('tr').remove();else $$('#buyRows input').forEach(i=>{i.value=i.classList.contains('bq')?1:''});buyCalc()},
@@ -5558,7 +5847,8 @@ document.addEventListener('change',e=>{
   else if(t.name==='idType'&&t.closest('#cf')){const x=ID_TYPES.find(i=>i[0]===t.value);const n=$('#cf [name="idNum"]');if(x&&n)n.placeholder=x[1]}
   else if(t.name==='kind'&&t.closest('#cf')){cfKind(true)}
   else if(t.name==='retIva'&&t.closest('#cf')){const b=$('#retPctBox');if(b)b.hidden=!t.checked}
-  else if(t.name==='vehicleId'&&t.closest('#sf')){sd.vehicleId=t.value;updKmHint()}
+  else if(t.name==='vehicleId'&&t.closest('#sf')){sd.vehicleId=t.value;sd.vkind='';updKmHint();inspRebuild()}
+  else if(t.id==='inspKind'&&t.closest('#sf')){sd.vkind=t.value;inspRebuild()}
   else if(t.classList&&t.classList.contains('lm')&&t.closest('#sf')){autoPrice(t.closest('.line'))}
   else if(t.name==='mechanicId'&&t.closest('#sf')){$$('#sf .line.lab').forEach(autoPrice)}
   else if((t.name==='ivaApply'||t.name==='igtfApply'||t.name==='retApply')&&t.closest('#mf'))invPrev();
