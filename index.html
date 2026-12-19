@@ -724,7 +724,7 @@ const provOpts=()=>[['','Sin proveedor']].concat(S.providers.slice().sort((a,b)=
 const vSel=v=>[v.id,v.plate+' · '+vLabel(v)+' · '+kmShort(v)+' — '+cName(vOwner(v))];
 function payables(){
   const out=[];
-  S.services.forEach(s=>(s.tot||[]).forEach(t=>{if(num(t.cost)>0&&!t.paid)out.push({kind:'tot',sid:s.id,lid:t.id,date:s.date,due:'',provId:t.providerId,desc:t.desc||'TOT',amount:num(t.cost),ref:'Servicio '+(veh(s.vehicleId)?veh(s.vehicleId).plate:'')})}));
+  S.services.forEach(s=>(s.tot||[]).forEach(t=>{if(num(t.cost)>0&&!t.paid)out.push({kind:'tot',sid:s.id,lid:t.id,date:s.date,due:t.due||'',provId:t.providerId,desc:t.desc||'TOT',amount:num(t.cost),ref:'Servicio '+(veh(s.vehicleId)?veh(s.vehicleId).plate:'')})}));
   S.expenses.forEach(e=>{if(!e.paid)out.push({kind:'exp',id:e.id,date:e.date,due:e.due||'',provId:e.providerId,desc:e.desc||e.category,amount:num(e.amount),ref:e.category})});
   (S.purchases||[]).forEach(q=>{if(q.status==='activa'&&!q.paid)out.push({kind:'pur',id:q.id,date:q.date,due:q.due||'',provId:q.providerId,desc:'Compra '+q.num+(q.docNo?' · Fact. '+q.docNo:''),amount:num(q.total),ref:'Compra de repuestos'})});
   return out.sort((a,b)=>(a.due||a.date)<(b.due||b.date)?-1:1);
@@ -765,7 +765,7 @@ function newDraft(o){
       return {id:null,clientId:v0?v0.clientId:'',vehicleId:s0.vehicleId,date:today(),status:'pendiente',km:'',desc:s0.desc||'',nextDate:'',type:s0.type||'',mechanicId:s0.mechanicId||'',
         insp:Object.fromEntries((s0.inspection||[]).map(x=>[x.key,{r:!!x.r,c:!!x.c,note:x.note||'',sys:x.sys||'',grp:x.grp||'',name:x.name||x.key}])),
         labor:JSON.parse(JSON.stringify(s0.labor||[])),parts:JSON.parse(JSON.stringify(s0.parts||[])),
-        tot:(s0.tot||[]).map(t=>Object.assign({},t,{id:uid(),paid:false,paidDate:'',method:'',ref:''}))};
+        tot:(s0.tot||[]).filter(t=>!t.buy).map(t=>Object.assign({},t,{id:uid(),paid:false,paidDate:'',method:'',ref:''}))};
     }
   }
   if(o.id){
@@ -2736,7 +2736,7 @@ function exportList(kind){
       (q.items||[]).forEach(i=>r2.push([q.num,fmtFull(q.date),pv.name||'',q.docNo||'',i.desc,num(i.qty),M(i.cost),M(x?0:i.qty*i.cost)]))});
     sheets=[{name:'Compras',rows:r1,widths:[10,12,30,16,18,12,12,12,12,12,12,14,16,18]},{name:'Detalle',rows:r2,widths:[10,12,30,16,36,10,14,14]}];file='compras-'+today()+'.xlsx';
   }else if(kind==='tot'){
-    const rows=[H(['Fecha','Servicio','Placa','Cliente','Trabajo TOT','Proveedor','Costo (US$)','Precio (US$)','Margen (US$)','Pago','Recepción'])];
+    const rows=[H(['Fecha','N° de orden','Placa','Cliente','Trabajo TOT','Proveedor','Costo (US$)','Precio (US$)','Margen (US$)','Pago','Recepción'])];
     totList().forEach(({s,t})=>{const v=veh(s.vehicleId)||{};rows.push([fmtFull(s.date),docNo(s),v.plate||'',cName(vOwner(v)),t.desc||'',(prov(t.providerId)||{}).name||'',M(t.cost),M(t.price),M(num(t.price)-num(t.cost)),t.paid?'Pagado':(num(t.cost)>0?'Por pagar':'—'),t.rcvDate?'Recibido '+fmtFull(t.rcvDate):'Pendiente']);});
     sheets=[{name:'TOT',rows,widths:[12,14,10,28,36,26,12,12,12,12,18]}];file='tot-'+today()+'.xlsx';
   }else if(kind==='facturas'){
@@ -4371,7 +4371,7 @@ function partRow(p){p=p||{};return `<div class="line prt rowx"><input class="ld"
 function totRow(t){
   t=t||{};const fin=can('finance.view');
   const opts=provOpts().map(o=>`<option value="${esc(o[0])}"${o[0]===(t.providerId||'')?' selected':''}>${esc(o[1])}</option>`).join('');
-  return `<div class="line tot rowx" data-lid="${esc(t.id||uid())}" data-pd="${esc(t.paidDate||'')}" data-pm="${esc(t.method||'')}" data-pr="${esc(t.ref||'')}" data-rv="${esc(t.rcvDate||'')}"><input class="ld" placeholder="Ej. Rectificación de cabezote" value="${esc(t.desc||'')}" aria-label="Trabajo realizado por terceros"><select class="tp" aria-label="Proveedor o taller">${opts}</select>${fin?`<input class="tc" type="number" min="0" step="0.01" placeholder="Costo" value="${esc(t.cost==null?'':t.cost)}" ${priceRO()?'readonly':''} aria-label="Costo del TOT">`:`<span><input class="tc" type="hidden" value="${esc(t.cost==null?'':t.cost)}"></span>`}<div class="pc"><input class="lp" type="number" min="0" step="0.01" placeholder="Precio" value="${esc(t.price==null?'':t.price)}" ${priceRO()?'readonly title="No tienes permiso para modificar precios"':''} aria-label="Precio al cliente en dólares"><small class="bs lbs">${esc(rowBs(t.price))}</small></div>${fin?`<label class="chk"><input type="checkbox" class="tpaid" ${t.paid?'checked':''}><span>Pagado</span></label>`:`<span style="visibility:hidden"><input type="checkbox" class="tpaid" ${t.paid?'checked':''}></span>`}<button type="button" class="btn sm danger" data-act="rmLine">Quitar</button></div>`;
+  return `<div class="line tot rowx" data-lid="${esc(t.id||uid())}" data-pd="${esc(t.paidDate||'')}" data-pm="${esc(t.method||'')}" data-pr="${esc(t.ref||'')}" data-rv="${esc(t.rcvDate||'')}" data-buy="${t.buy?1:''}" data-oi="${esc(t.orderId||'')}" data-on="${esc(t.orderNo||'')}" data-dn="${esc(t.docNo||'')}" data-du="${esc(t.due||'')}" data-bd="${esc(t.buyDate||'')}"><input class="ld" placeholder="Ej. Rectificación de cabezote" value="${esc(t.desc||'')}"${t.buy?' title="Compra de TOT registrada en Compras: queda fija a la orden '+esc(t.orderNo||'')+'"':''} aria-label="Trabajo realizado por terceros"><select class="tp" aria-label="Proveedor o taller">${opts}</select>${fin?`<input class="tc" type="number" min="0" step="0.01" placeholder="Costo" value="${esc(t.cost==null?'':t.cost)}" ${priceRO()?'readonly':''} aria-label="Costo del TOT">`:`<span><input class="tc" type="hidden" value="${esc(t.cost==null?'':t.cost)}"></span>`}<div class="pc"><input class="lp" type="number" min="0" step="0.01" placeholder="Precio" value="${esc(t.price==null?'':t.price)}" ${priceRO()?'readonly title="No tienes permiso para modificar precios"':''} aria-label="Precio al cliente en dólares"><small class="bs lbs">${esc(rowBs(t.price))}</small></div>${fin?`<label class="chk"><input type="checkbox" class="tpaid" ${t.paid?'checked':''}><span>Pagado</span></label>`:`<span style="visibility:hidden"><input type="checkbox" class="tpaid" ${t.paid?'checked':''}></span>`}<button type="button" class="btn sm danger" data-act="rmLine">Quitar</button></div>`;
 }
 function kmHintHTML(){
   const v=sd&&sd.vehicleId?veh(sd.vehicleId):null;
@@ -4404,7 +4404,8 @@ function vServicioForm(){
   const dl=`<datalist id="dl-labor">${Object.keys(S.catalog.labor).map(n=>`<option value="${esc(n)}" label="${esc(mb(labInfo(n).price))}">`).join('')}</datalist><datalist id="dl-parts">${Object.keys(S.catalog.parts).map(n=>{const it=S.catalog.parts[n];return `<option value="${esc(n)}" label="${esc(mb(it.price)+(stockTracked(it)?' · stock '+it.stock:''))}">`}).join('')}</datalist>`;
   const fin=can('finance.view');
   const inv=edit?invoiceOf(sd.id):null;
-  return head(sd.status==='presupuesto'?(edit?'Editar presupuesto':'Nuevo presupuesto'):(edit?'Editar servicio':'Nuevo servicio'),edit?'Modifica el trabajo, los precios o el estado':'Busca al cliente, elige el vehículo y agrega mano de obra, repuestos y TOT')+
+  const sv0=edit?S.services.find(x=>x.id===sd.id):null,ordTag=edit?(sv0?docNo(sv0):''):(sd.status==='presupuesto'?'PR-'+padN((S.seq.q||0)+1,4):'OS-'+padN((S.seq.o||0)+1,4));
+  return head(sd.status==='presupuesto'?(edit?'Editar presupuesto':'Nuevo presupuesto'):(edit?'Editar servicio':'Nuevo servicio'),(sd.status==='presupuesto'?'Presupuesto ':'Orden ')+(edit?'':'N° ')+ordTag+(edit?' · modifica el trabajo, los precios o el estado':' (se asigna al guardar) · busca al cliente, elige el vehículo y agrega mano de obra, repuestos y TOT'))+
   noRateNote()+(inv?`<div class="note"><span>Este servicio ya tiene la factura N° ${esc(inv.number)}. Los cambios que hagas aquí no modifican la factura emitida.</span></div>`:'')+
   `<form id="sf" novalidate>${dl}
    <section class="panel sec"><h3>Cliente y vehículo</h3><div id="cliPick">${pickHTML()}</div></section>
@@ -4429,7 +4430,7 @@ function collectLines(raw){
   const form=$('#sf');
   let labor=$$('.line.lab',form).map(r=>({desc:$('.ld',r).value.trim(),mechanicId:$('.lm',r).value,hours:num($('.lhrs',r).value),price:num($('.lp',r).value)}));
   let parts=$$('.line.prt',form).map(r=>({desc:$('.ld',r).value.trim(),qty:num($('.lq',r).value),price:num($('.lp',r).value),cost:num($('.lc',r).value)}));
-  let tot=$$('.line.tot',form).map(r=>{const paid=$('.tpaid',r).checked;return {id:r.dataset.lid,desc:$('.ld',r).value.trim(),providerId:$('.tp',r).value,cost:num($('.tc',r).value),price:num($('.lp',r).value),paid,paidDate:paid?(r.dataset.pd||today()):'',method:r.dataset.pm||'',ref:r.dataset.pr||'',rcvDate:r.dataset.rv||''}});
+  let tot=$$('.line.tot',form).map(r=>{const paid=$('.tpaid',r).checked;return {id:r.dataset.lid,desc:$('.ld',r).value.trim(),providerId:$('.tp',r).value,cost:num($('.tc',r).value),price:num($('.lp',r).value),paid,paidDate:paid?(r.dataset.pd||today()):'',method:r.dataset.pm||'',ref:r.dataset.pr||'',rcvDate:r.dataset.rv||'',buy:!!r.dataset.buy,orderId:r.dataset.oi||'',orderNo:r.dataset.on||'',docNo:r.dataset.dn||'',due:r.dataset.du||'',buyDate:r.dataset.bd||''}});
   if(!raw){labor=labor.filter(l=>l.desc||l.price||l.hours);parts=parts.filter(p=>p.desc||p.price);tot=tot.filter(t=>t.desc||t.price||t.cost)}
   return {labor,parts,tot};
 }
@@ -4486,20 +4487,20 @@ async function saveService(){
 }
 function svcDetail(id){
   const s=S.services.find(x=>x.id===id);if(!s)return;
-  const v=veh(s.vehicleId),c=vOwner(v),t=totals(s),fin=can('finance.view'),inv=invoiceOf(id);
+  const v=veh(s.vehicleId),c=vOwner(v),t=totals(s),fin=can('finance.view'),inv=invoiceOf(id),canAdd=can('services.edit')&&!isLocked(s);
   let invBtn='';
   if(inv&&can('invoices.view'))invBtn=`<button type="button" class="btn" data-act="invDetail" data-id="${inv.id}">Ver factura N° ${esc(inv.number)}</button>`;
   else if(!inv&&can('invoices.create'))invBtn=s.status==='terminado'?`<button type="button" class="btn primary" data-act="invForm" data-id="${id}">Crear factura</button>`:`<button type="button" class="btn" disabled title="Disponible cuando el servicio esté terminado">Crear factura</button>`;
   modal(plate(v)+'<span style="font-size:22px">'+esc(vLabel(v))+'</span>',
-   `<div class="full" style="color:var(--mute)">${esc(cName(c))} · ${esc((c&&c.phones||[]).join(' / '))}<br>${esc(fmtDate(s.date))} · <span class="tag ${s.status}">${sLabel[s.status]}</span>${s.km?' · '+num(s.km).toLocaleString('es-VE')+' km':''}${s.type?' · '+esc(s.type):''}</div>
+   `<div class="full" style="color:var(--mute)">${esc(cName(c))} · ${esc((c&&c.phones||[]).join(' / '))}<br><b style="color:var(--ink,#1c2a3f)">${isQuote(s)?'Presupuesto':'Orden'} ${esc(docNo(s))}</b> · ${esc(fmtDate(s.date))} · <span class="tag ${s.status}">${sLabel[s.status]}</span>${s.km?' · '+num(s.km).toLocaleString('es-VE')+' km':''}${s.type?' · '+esc(s.type):''}</div>
     ${s.waSent?`<div class="full hint">Cliente avisado por WhatsApp el ${esc(fmtDate(s.waSent))}.</div>`:''}
     ${isLocked(s)?lockHint(s):''}
     ${(!isQuote(s)&&can('services.edit')&&!isLocked(s))?`<div class="full"><label class="f" style="max-width:280px"><span>Estado del servicio</span>${stSel(s)}</label></div>`:''}
     ${s.desc?`<div class="full">${esc(s.desc)}</div>`:''}
     ${(s.inspection||[]).length?`<div class="full"><b>Partes a revisar o cambiar (${s.inspection.length})</b><div class="list">${s.inspection.map(x=>`<div class="row"><div class="grow"><div class="t">${esc(x.name)}</div><div class="s">${esc(x.sys||'')}${x.grp?' · '+esc(x.grp):''}${x.note?' — '+esc(x.note):''}</div></div>${x.r?'<span class="tag proceso">Revisar</span>':''}${x.c?'<span class="tag vencido">Cambiar</span>':''}</div>`).join('')}</div></div>`:''}
-    <div class="full"><b>Mano de obra</b>${(s.labor||[]).length?'<table class="det"><tbody>'+s.labor.map(l=>`<tr><td>${esc(l.desc)}<div class="hint">${esc(mechNameOf(s,l))}${num(l.hours)?' · '+esc(fHrs(l.hours))+' h':''}</div></td><td class="num">${bi(l.price)}</td></tr>`).join('')+'</tbody></table>':'<div class="hint">Sin mano de obra</div>'}</div>
-    <div class="full"><b>Repuestos</b>${(s.parts||[]).length?'<table class="det"><tbody>'+s.parts.map(p=>`<tr><td>${esc(p.desc)}</td><td class="num">${esc(p.qty)} × ${bi(p.price)}</td><td class="num">${bi(num(p.qty)*num(p.price))}</td></tr>`).join('')+'</tbody></table>':'<div class="hint">Sin repuestos</div>'}</div>
-    ${(s.tot||[]).length?`<div class="full"><b>TOT (terceros)</b><table class="det"><tbody>${s.tot.map(x=>`<tr><td>${esc(x.desc)}<div class="hint">${esc(prov(x.providerId)?prov(x.providerId).name:'Sin proveedor')}${fin?' · costo '+bi(x.cost)+(x.paid?' (pagado)':' (por pagar)'):''}</div></td><td class="num">${bi(x.price)}</td></tr>`).join('')}</tbody></table></div>`:''}
+    <div class="full"><div class="top" style="margin-bottom:4px"><b>Mano de obra</b>${canAdd?`<button type="button" class="btn sm" data-act="svcAdd" data-k="lab" data-id="${id}">+ Agregar mano de obra</button>`:''}</div>${(s.labor||[]).length?'<table class="det"><tbody>'+s.labor.map((l,i)=>`<tr><td>${esc(l.desc)}<div class="hint">${esc(mechNameOf(s,l))}${num(l.hours)?' · '+esc(fHrs(l.hours))+' h':''}</div></td><td class="num">${bi(l.price)}</td>${canAdd?`<td class="num" style="width:40px"><button type="button" class="btn sm danger" data-act="svcDelLine" data-k="lab" data-id="${id}" data-i="${i}" aria-label="Quitar mano de obra">×</button></td>`:''}</tr>`).join('')+'</tbody></table>':'<div class="hint">Sin mano de obra</div>'}</div>
+    <div class="full"><div class="top" style="margin-bottom:4px"><b>Repuestos</b>${canAdd?`<button type="button" class="btn sm" data-act="svcAdd" data-k="part" data-id="${id}">+ Agregar repuesto</button>`:''}</div>${(s.parts||[]).length?'<table class="det"><tbody>'+s.parts.map((p,i)=>`<tr><td>${esc(p.desc)}</td><td class="num">${esc(p.qty)} × ${bi(p.price)}</td><td class="num">${bi(num(p.qty)*num(p.price))}</td>${canAdd?`<td class="num" style="width:40px"><button type="button" class="btn sm danger" data-act="svcDelLine" data-k="part" data-id="${id}" data-i="${i}" aria-label="Quitar repuesto">×</button></td>`:''}</tr>`).join('')+'</tbody></table>':'<div class="hint">Sin repuestos</div>'}</div>
+    <div class="full"><div class="top" style="margin-bottom:4px"><b>TOT (trabajos de terceros)</b>${canAdd?`<button type="button" class="btn sm" data-act="svcAdd" data-k="tot" data-id="${id}">+ Agregar TOT</button>`:''}</div>${(s.tot||[]).length?`<table class="det"><tbody>${s.tot.map((x,i)=>`<tr><td>${esc(x.desc)}${x.buy?' <span class="tag proceso" title="Registrado en Compras: queda fijo a esta orden">Compra TOT</span>':''}<div class="hint">${esc(prov(x.providerId)?prov(x.providerId).name:'Sin proveedor')}${x.docNo?' · Fact. '+esc(x.docNo):''}${fin?' · costo '+bi(x.cost)+(x.paid?' (pagado)':' (por pagar)'):''}${x.rcvDate?' · recibido '+esc(fmtDate(x.rcvDate)):''}</div></td><td class="num">${bi(x.price)}</td>${canAdd&&!x.paid?`<td class="num" style="width:40px"><button type="button" class="btn sm danger" data-act="svcDelLine" data-k="tot" data-id="${id}" data-i="${i}" aria-label="Quitar TOT">×</button></td>`:(canAdd?'<td></td>':'')}</tr>`).join('')}</tbody></table>`:'<div class="hint">Sin TOT</div>'}</div>
     <div class="full totals" style="margin:0 0 0 auto;width:100%"><div><span>Mano de obra</span><b>${both(t.labor)}</b></div><div><span>Repuestos</span><b>${both(t.parts)}</b></div>${t.tot?`<div><span>TOT</span><b>${both(t.tot)}</b></div>`:''}${fin?`<div><span>Ganancia</span><b>${both(t.profit)}</b></div>`:''}<div class="big"><span>Total</span><span>${both(t.total)}</span></div></div>
     ${s.status!=='terminado'&&can('invoices.create')?'<div class="full hint">La factura se habilita cuando el servicio está marcado como Terminado.</div>':''}`,
    {extra:(can('services.edit')&&!isLocked(s)?`<button type="button" class="btn" data-act="editService" data-id="${id}">Editar servicio</button>`:'')+(s.status==='presupuesto'&&can('services.edit')?`<button type="button" class="btn primary" data-act="approveQuote" data-id="${id}">Aprobar presupuesto</button><button type="button" class="btn" data-act="quoteReject" data-id="${id}">Rechazar</button>`:'')+(s.status==='rechazado'&&can('services.edit')?`<button type="button" class="btn" data-act="quoteReopen" data-id="${id}">Reabrir presupuesto</button>`:'')+(can('services.create')?`<button type="button" class="btn" data-act="dupSvc" data-id="${id}">Duplicar</button>`:'')+`${docBtns('svc',id)}<button type="button" class="btn" data-act="copySvcMsg" data-id="${id}">Copiar mensaje</button>${waBtn(s)}${s.status==='terminado'?`<button type="button" class="btn" data-act="notifyDone" data-id="${id}">Avisar al cliente</button>`:''}${paidBtn(s)}${isOpen(s)&&can('services.view')?`<button type="button" class="btn" data-act="proforma" data-id="${id}">Prefactura</button>`:''}`+invBtn});
@@ -4507,9 +4508,9 @@ function svcDetail(id){
 
 /* ---------- Servicios (lista) ---------- */
 function vServicios(){
-  let h=head('Servicios','Historial de trabajos',(can('services.create')?'<button class="btn primary" data-act="newService">Nuevo servicio</button>':'')+'<button class="btn" data-act="exportList" data-k="servicios">Exportar a Excel</button>');
-  h+=`<div class="toolbar">${chipsHTML([['todos','Todos'],['pendiente','Pendiente'],['proceso','En proceso'],['terminado','Terminado']],filter,'filter','f')}<input type="search" id="q" placeholder="Buscar por cliente, placa o trabajo" value="${esc(query)}" aria-label="Buscar servicios"></div>`;
-  h+=`<section class="panel"><div class="tablewrap"><table><thead><tr><th>Fecha</th><th>Cliente y vehículo</th><th>Trabajo</th><th>Estado</th><th class="num">Total</th>${can('finance.view')?'<th class="num">Ganancia</th>':''}</tr></thead><tbody id="svcBody">${svcRows()}</tbody></table></div></section>`;
+  let h=head('Servicios','Órdenes de trabajo: abre una orden para ver su detalle y agregarle mano de obra, repuestos o TOT',(can('services.create')?'<button class="btn primary" data-act="newService">Nuevo servicio</button>':'')+'<button class="btn" data-act="exportList" data-k="servicios">Exportar a Excel</button>');
+  h+=`<div class="toolbar">${chipsHTML([['todos','Todos'],['pendiente','Pendiente'],['proceso','En proceso'],['terminado','Terminado']],filter,'filter','f')}<input type="search" id="q" placeholder="Buscar por N° de orden, cliente, placa o trabajo" value="${esc(query)}" aria-label="Buscar servicios"></div>`;
+  h+=`<section class="panel"><div class="tablewrap"><table><thead><tr><th>N° de orden</th><th>Fecha</th><th>Cliente y vehículo</th><th>Trabajo</th><th>Estado</th><th class="num">Total</th>${can('finance.view')?'<th class="num">Ganancia</th>':''}</tr></thead><tbody id="svcBody">${svcRows()}</tbody></table></div></section>`;
   return h;
 }
 function svcRows(){
@@ -4518,16 +4519,93 @@ function svcRows(){
     if(filter==='todos'&&isQuote(s))return false;
     if(filter!=='todos'&&s.status!==filter)return false;
     if(!q)return true;const v=veh(s.vehicleId)||{};
-    return [s.desc,v.plate,v.vin,cName(vOwner(v)),vLabel(v),(s.labor||[]).map(l=>l.desc).join(' '),(s.parts||[]).map(p=>p.desc).join(' '),(s.tot||[]).map(t=>t.desc).join(' ')].join(' ').toLowerCase().includes(q);
+    return [docNo(s),s.desc,v.plate,v.vin,cName(vOwner(v)),vLabel(v),(s.labor||[]).map(l=>l.desc).join(' '),(s.parts||[]).map(p=>p.desc).join(' '),(s.tot||[]).map(t=>t.desc).join(' ')].join(' ').toLowerCase().includes(q);
   }).sort((a,b)=>a.date<b.date?1:-1);
-  if(!a.length)return `<tr><td colspan="${fin?6:5}" class="empty">No hay servicios con este filtro.</td></tr>`;
+  if(!a.length)return `<tr><td colspan="${fin?7:6}" class="empty">No hay servicios con este filtro.</td></tr>`;
   return a.map(s=>{
     const v=veh(s.vehicleId),t=totals(s),inv=invoiceOf(s.id);
     const work=s.desc||((s.labor||[])[0]||{}).desc||'—';
-    return `<tr class="click" data-act="svcDetail" data-id="${s.id}"><td style="white-space:nowrap">${esc(fmtDate(s.date))}<div class="hint">${esc(docNo(s))}</div></td><td>${plate(v)} <b>${esc(cName(vOwner(v)))}</b><div class="hint">${esc(vLabel(v))}${s.km?' · '+num(s.km).toLocaleString('es-VE')+' km':''}</div></td><td>${esc(work)}<div class="hint">${s.type?esc(s.type)+' · ':''}${(s.labor||[]).length} mano de obra · ${(s.parts||[]).length} repuestos${(s.tot||[]).length?' · '+s.tot.length+' TOT':''}</div></td><td>${stCell(s)}${inv?`<div class="hint">Factura N° ${esc(inv.number)}</div>`:''}</td><td class="num"><b>${both(t.total)}</b></td>${fin?`<td class="num ${t.profit<0?'neg':''}">${both(t.profit)}</td>`:''}</tr>`;
+    return `<tr class="click" data-act="svcDetail" data-id="${s.id}"><td style="white-space:nowrap"><b class="code" style="font-size:14px">${esc(docNo(s))}</b></td><td style="white-space:nowrap">${esc(fmtDate(s.date))}</td><td>${plate(v)} <b>${esc(cName(vOwner(v)))}</b><div class="hint">${esc(vLabel(v))}${s.km?' · '+num(s.km).toLocaleString('es-VE')+' km':''}</div></td><td>${esc(work)}<div class="hint">${s.type?esc(s.type)+' · ':''}${(s.labor||[]).length} mano de obra · ${(s.parts||[]).length} repuestos${(s.tot||[]).length?' · '+s.tot.length+' TOT':''}</div></td><td>${stCell(s)}${inv?`<div class="hint">Factura N° ${esc(inv.number)}</div>`:''}</td><td class="num"><b>${both(t.total)}</b></td>${fin?`<td class="num ${t.profit<0?'neg':''}">${both(t.profit)}</td>`:''}</tr>`;
   }).join('');
 }
 
+/* ---------- Agregar líneas a una orden desde su detalle ---------- */
+function svcAddLine(id,k){
+  if(!need('services.edit'))return;
+  const s=S.services.find(x=>x.id===id);if(!s)return;
+  if(isLocked(s))return toast('La orden está terminada y bloqueada: no se le pueden agregar líneas');
+  const again=()=>setTimeout(()=>svcDetail(id),0);
+  const ttl=(isQuote(s)?'Presupuesto ':'Orden ')+docNo(s);
+  if(k==='lab'){
+    modal('Agregar mano de obra · '+ttl,
+     `<datalist id="svcLabDl">${Object.keys(S.catalog.labor).map(n=>`<option value="${esc(n)}" label="${esc(mb(labInfo(n).price))}"></option>`).join('')}</datalist>`+
+     fld('Trabajo','desc','','text','list="svcLabDl" placeholder="Ej. Cambio de pastillas de freno" autocomplete="off"','full')+
+     sel('Mecánico','mech',mechOpts(s.mechanicId),s.mechanicId||'')+fld('Horas','hours','','number','min="0" step="0.25"')+
+     fld('Precio (US$)','price','','number','min="0" step="0.01"'+(priceRO()?' readonly title="No tienes permiso para modificar precios"':'')),
+     {saveLabel:'Agregar a la orden',onSave:fd=>{
+       const desc=(fd.desc||'').trim();if(!desc)return toast('Escribe el trabajo realizado'),false;
+       const ci=labInfo(desc);let price=num(fd.price),hours=num(fd.hours)||ci.hours||0;
+       if(priceRO())price=ci.price||0;
+       if(!(price>0))return toast('Escribe el precio de la mano de obra'),false;
+       (s.labor=s.labor||[]).push({desc,mechanicId:fd.mech||'',hours,price});
+       if(!priceRO())S.catalog.labor[desc]={price,hours};
+       logAct('Agregó mano de obra a '+docNo(s)+' · '+desc);toast('Mano de obra agregada a '+docNo(s));again();
+     }});
+    const f=$('#mf');
+    const auto=()=>{const m=S.mechanics.find(x=>x.id===f.elements.mech.value||x.id===s.mechanicId),h=num(f.elements.hours.value);if(m&&num(m.rate)&&h&&!priceRO()&&(!f.elements.price.value||f.elements.price.dataset.auto==='1')){f.elements.price.value=r2(h*num(m.rate));f.elements.price.dataset.auto='1'}};
+    f.addEventListener('input',e=>{
+      const t=e.target;
+      if(t.name==='desc'&&S.catalog.labor[t.value.trim()]){const ci=labInfo(t.value.trim());if(!f.elements.hours.value&&ci.hours)f.elements.hours.value=ci.hours;if(ci.price){f.elements.price.value=ci.price;f.elements.price.dataset.auto=''}}
+      else if(t.name==='hours')auto();
+      else if(t.name==='price')t.dataset.auto='';
+    });
+    f.addEventListener('change',e=>{if(e.target.name==='mech')auto()});
+  }else if(k==='part'){
+    modal('Agregar repuesto · '+ttl,
+     `<datalist id="svcPartDl">${Object.keys(S.catalog.parts).map(n=>{const it=S.catalog.parts[n];return `<option value="${esc(n)}" label="${esc(mb(it.price)+(stockTracked(it)?' · stock '+it.stock:''))}"></option>`}).join('')}</datalist>`+
+     fld('Repuesto','desc','','text','list="svcPartDl" placeholder="Ej. Pastillas de freno" autocomplete="off"','full')+
+     fld('Cantidad','qty',1,'number','min="0" step="1"')+
+     fld('Precio unitario (US$)','price','','number','min="0" step="0.01"'+(priceRO()?' readonly title="No tienes permiso para modificar precios"':''))+
+     '<div class="full hint" id="svcPartHint"></div>',
+     {saveLabel:'Agregar a la orden',onSave:fd=>{
+       const desc=(fd.desc||'').trim(),qty=num(fd.qty);if(!desc)return toast('Escribe el repuesto'),false;
+       if(!(qty>0))return toast('Escribe la cantidad'),false;
+       const c0=S.catalog.parts[desc]||{};let price=num(fd.price);if(priceRO())price=num(c0.price)||0;
+       if(!(price>0))return toast('Escribe el precio del repuesto'),false;
+       (s.parts=s.parts||[]).push({desc,qty,price,cost:num(c0.cost)||0});
+       if(!priceRO())S.catalog.parts[desc]=Object.assign({},c0,{price,cost:num(c0.cost)||0});
+       logAct('Agregó un repuesto a '+docNo(s)+' · '+desc);toast('Repuesto agregado a '+docNo(s));again();
+     }});
+    const f=$('#mf');
+    f.addEventListener('input',e=>{
+      const t=e.target;
+      if(t.name==='desc'){const it=S.catalog.parts[t.value.trim()],h=$('#svcPartHint');if(it){f.elements.price.value=num(it.price)||'';if(h)h.textContent=stockTracked(it)?'Stock disponible: '+it.stock+(num(it.stock)<=0?' · sin existencias':''):'Sin control de inventario.'}else if(h)h.textContent=''}
+    });
+  }else{
+    modal('Agregar TOT · '+ttl,
+     fld('Trabajo realizado por terceros','desc','','text','placeholder="Ej. Rectificación de cabezote" autocomplete="off"','full')+
+     sel('Proveedor o taller externo','prov',provOpts(),'','full')+
+     (can('finance.view')?fld('Costo (US$)','cost','','number','min="0" step="0.01"'):'')+(priceRO()?'':fld('Precio al cliente (US$)','price','','number','min="0" step="0.01"')),
+     {saveLabel:'Agregar a la orden',onSave:fd=>{
+       const desc=(fd.desc||'').trim();if(!desc)return toast('Describe el trabajo de terceros'),false;
+       const cost=num(fd.cost),price=priceRO()?0:num(fd.price);
+       if(!(cost>0)&&!(price>0))return toast('Escribe el costo o el precio del TOT'),false;
+       (s.tot=s.tot||[]).push({id:uid(),desc,providerId:fd.prov||'',cost,price,paid:false,paidDate:'',method:'',ref:'',rcvDate:''});
+       logAct('Agregó un TOT a '+docNo(s)+' · '+desc);toast('TOT agregado a '+docNo(s));again();
+     }});
+  }
+}
+async function svcDelLine(id,k,i){
+  if(!need('services.edit'))return;
+  const s=S.services.find(x=>x.id===id);if(!s)return;
+  if(isLocked(s))return toast('La orden está terminada y bloqueada');
+  const arr=k==='lab'?s.labor:(k==='part'?s.parts:s.tot),it=arr&&arr[i];if(!it)return;
+  if(k==='tot'&&it.paid)return toast('Ese TOT ya está pagado al proveedor: no se puede quitar');
+  const what=k==='lab'?'la mano de obra':(k==='part'?'el repuesto':'el TOT');
+  if(!await ask('¿Quitar '+what+' «'+(it.desc||'')+'» de '+docNo(s)+'?'+(k==='tot'&&it.buy?' Fue registrado en Compras y también se eliminará de allí.':''),'Quitar'))return;
+  arr.splice(i,1);
+  logAct('Quitó '+what+' de '+docNo(s)+' · '+(it.desc||''));save();render();svcDetail(id);toast('Línea quitada');
+}
 /* ---------- Venta de repuestos (mostrador) ----------
    Una venta descuenta el almacén, emite una factura numerada igual que las de servicio (marcada sale:true)
    y puede cobrarse al contado en el momento o quedar a crédito. Al anular la factura, los repuestos regresan al almacén. */
@@ -4789,27 +4867,38 @@ function totRowsHTML(){
   });
   if(!a.length)return '<tr><td colspan="8" class="empty">No hay trabajos TOT con estos filtros.</td></tr>';
   return a.slice(0,300).map(({s,t})=>{const v=veh(s.vehicleId)||{},mg=num(t.price)-num(t.cost);
-    return `<tr><td class="click" data-act="svcDetail" data-id="${s.id}"><b>${esc(docNo(s))}</b><div class="hint">${esc(fmtDate(s.date))} · ${esc(v.plate||'')}</div></td><td>${esc(t.desc||'TOT')}</td><td>${esc(provName(t.providerId))}</td><td class="num">${esc(money(t.cost))}</td><td class="num">${esc(money(t.price))}<div class="hint" style="color:${mg<0?'#b3261e':'inherit'}">${mg>=0?'+':''}${esc(money(mg))}</div></td><td>${t.paid?'<span class="tag pagada">Pagado</span>':(num(t.cost)>0?'<span class="tag proceso">Por pagar</span>':'—')}${!t.paid&&num(t.cost)>0&&canPay?` <button class="btn sm" data-act="markPaid" data-k="tot" data-id="${s.id}" data-lid="${esc(t.id||'')}">Pagar</button>`:''}</td><td>${t.rcvDate?`<span class="tag pagada">Recibido</span><div class="hint">${esc(fmtDate(t.rcvDate))}</div>`:(canRcv?`<button class="btn sm" data-act="totRcv" data-sid="${s.id}" data-lid="${esc(t.id||'')}">Marcar recibido</button>`:'<span class="tag proceso">Pendiente</span>')}</td><td class="num">${t.rcvDate&&canRcv?`<button class="btn sm" data-act="totRcv" data-sid="${s.id}" data-lid="${esc(t.id||'')}" title="Deshacer la recepción">↺</button>`:''}</td></tr>`}).join('');
+    return `<tr><td class="click" data-act="svcDetail" data-id="${s.id}"><b>${esc(docNo(s))}</b><div class="hint">${esc(fmtDate(s.date))} · ${esc(v.plate||'')}</div></td><td>${esc(t.desc||'TOT')}${t.docNo?'<div class="hint">Fact. '+esc(t.docNo)+'</div>':''}</td><td>${esc(provName(t.providerId))}</td><td class="num">${esc(money(t.cost))}</td><td class="num">${esc(money(t.price))}<div class="hint" style="color:${mg<0?'#b3261e':'inherit'}">${mg>=0?'+':''}${esc(money(mg))}</div></td><td>${t.paid?'<span class="tag pagada">Pagado</span>':(num(t.cost)>0?'<span class="tag proceso">Por pagar</span>':'—')}${!t.paid&&num(t.cost)>0&&canPay?` <button class="btn sm" data-act="markPaid" data-k="tot" data-id="${s.id}" data-lid="${esc(t.id||'')}">Pagar</button>`:''}</td><td>${t.rcvDate?`<span class="tag pagada">Recibido</span><div class="hint">${esc(fmtDate(t.rcvDate))}</div>`:(canRcv?`<button class="btn sm" data-act="totRcv" data-sid="${s.id}" data-lid="${esc(t.id||'')}">Marcar recibido</button>`:'<span class="tag proceso">Pendiente</span>')}</td><td class="num">${t.rcvDate&&canRcv?`<button class="btn sm" data-act="totRcv" data-sid="${s.id}" data-lid="${esc(t.id||'')}" title="Deshacer la recepción">↺</button>`:''}</td></tr>`}).join('');
 }
-function totNew(){
+function totNew(pre){
   if(!need('purchases.create'))return;
-  const open=S.services.filter(s=>s.status==='pendiente'||s.status==='proceso').sort((a,b)=>a.date<b.date?1:-1);
-  if(!open.length)return toast('No hay servicios abiertos (pendientes o en proceso) para agregarles un TOT');
-  modal('Ingresar un TOT (trabajo de terceros)',
-   sel('Servicio','sid',open.map(s=>{const v=veh(s.vehicleId)||{};return [s.id,docNo(s)+' · '+(v.plate||'')+' · '+cName(vOwner(v))+(s.desc?' · '+s.desc:'')]}),open[0].id,'full')+
+  pre=pre||{};
+  const open=S.services.filter(s=>!isQuote(s)&&(s.status==='pendiente'||s.status==='proceso')).sort((a,b)=>num(b.onum)-num(a.onum));
+  if(!open.length)return toast('No hay órdenes abiertas (pendientes o en proceso). Todo TOT debe ir a una orden: crea o abre una orden primero.');
+  const fin=can('finance.view');
+  modal('Ingresar un TOT a una orden',
+   '<div class="full note" style="margin:0"><span>Todo TOT va a una orden. La orden que elijas aquí será <b>la única</b> a la que se podrá agregar este TOT.</span></div>'+
+   sel('N° de orden','sid',[['','Selecciona la orden…']].concat(open.map(s=>{const v=veh(s.vehicleId)||{};return [s.id,docNo(s)+' · '+(v.plate||'')+' · '+cName(vOwner(v))+(s.desc?' · '+s.desc:'')]})),pre.sid||'','full')+
    fld('Trabajo realizado por terceros','desc','','text','placeholder="Ej. Rectificación de cabezote" autocomplete="off"','full')+
    sel('Proveedor o taller externo','prov',provOpts(),'','full')+
+   fld('N° de factura o nota del proveedor','docNo','','text','autocomplete="off"')+fld('Fecha de la compra','date',today(),'date','max="'+today()+'"')+
    fld('Costo (US$)','cost','','number','min="0" step="0.01"')+(priceRO()?'':fld('Precio al cliente (US$)','price','','number','min="0" step="0.01"'))+
-   chk('Ya lo pagué al proveedor','paid',false,'full'),
-   {saveLabel:'Agregar TOT',onSave:fd=>{
+   sel('Condición de pago','cond',[['Contado','Contado (pagado ahora)'],['Crédito','Crédito (queda por pagar)']],'Contado')+fld('Días de crédito (si aplica)','days',15,'number','min="0"')+
+   sel('Método de pago (si es contado)','method',PAY_METHODS.map(m=>[m,m]),'Transferencia')+fld('Referencia del pago (opcional)','ref','','text','autocomplete="off"'),
+   {saveLabel:'Agregar TOT a la orden',onSave:fd=>{
      const s=S.services.find(x=>x.id===fd.sid),desc=(fd.desc||'').trim();
-     if(!s)return toast('Selecciona el servicio'),false;
+     if(!s)return toast('Selecciona la orden: todo TOT debe ir a una orden'),false;
+     if(isQuote(s)||s.status==='terminado')return toast('Esa orden ya no admite TOT (terminada o es un presupuesto)'),false;
      if(!desc)return toast('Describe el trabajo de terceros'),false;
      const cost=num(fd.cost),price=priceRO()?0:num(fd.price);
      if(!(cost>0)&&!(price>0))return toast('Escribe el costo o el precio del TOT'),false;
-     (s.tot=s.tot||[]).push({id:uid(),desc,providerId:fd.prov||'',cost,price,paid:!!fd.paid,paidDate:fd.paid?today():'',method:fd.paid?'Transferencia':'',ref:'',rcvDate:''});
-     logAct('Ingresó un TOT en '+docNo(s)+' · '+desc);
-     toast('TOT agregado a '+docNo(s)+(priceRO()?'. Pide a quien pueda modificar precios que le ponga el precio al cliente.':''));
+     if(cost>0&&!fd.prov)return toast('Selecciona el proveedor o taller externo'),false;
+     const docNo2=(fd.docNo||'').trim();
+     if(docNo2&&fd.prov){const dup=totList().find(x=>x.t.buy&&x.t.providerId===fd.prov&&(x.t.docNo||'').toLowerCase()===docNo2.toLowerCase());if(dup)return toast('Esa factura de este proveedor ya está en la orden '+docNo(dup.s)+': un TOT solo puede ir a una orden'),false}
+     const date=fd.date||today();if(date>today())return toast('La fecha no puede ser futura'),false;
+     const cond=fd.cond==='Crédito'?'Crédito':'Contado',paid=cond==='Contado'&&cost>0;
+     (s.tot=s.tot||[]).push({id:uid(),desc,providerId:fd.prov||'',cost,price,paid,paidDate:paid?date:'',method:paid?(fd.method||''):'',ref:paid?(fd.ref||'').trim():'',due:cond==='Crédito'?plusDays(date,num(fd.days)):'',rcvDate:'',buy:true,orderId:s.id,orderNo:docNo(s),docNo:docNo2,buyDate:date});
+     logAct('Ingresó un TOT en la orden '+docNo(s)+' · '+desc);
+     toast('TOT agregado a la orden '+docNo(s)+(priceRO()?'. Pide a quien pueda modificar precios que le ponga el precio al cliente.':''));
    }});
 }
 function totProvSummary(){
@@ -4837,7 +4926,7 @@ function vCompras(){
     const all=totList(),pend=all.filter(({t})=>num(t.cost)>0&&!t.paid),sr=all.filter(({t})=>!t.rcvDate);
     h+=`<div class="kv"><span>Trabajos TOT<b>${all.length}</b></span><span>Costo total de TOT<b>${both(sum(all,x=>num(x.t.cost)))}</b></span><span>TOT por pagar<b>${both(sum(pend,x=>num(x.t.cost)))}</b></span><span>Por recibir del tercero<b>${sr.length}</b></span></div>`;
     h+=`<div class="toolbar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="totQ" type="search" placeholder="Buscar por trabajo, proveedor, placa o cliente…" value="${esc(totQ)}" style="min-width:300px;flex:1;${SALE_IN}"><select id="totSt" aria-label="Estado" style="${SALE_IN};width:auto;min-width:170px">${[['todos','Todos'],['porpagar','Por pagar'],['pagado','Pagados'],['sinrecibir','Sin recibir']].map(x=>`<option value="${x[0]}" ${totSt===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select><select id="totProv" aria-label="Proveedor" style="${SALE_IN};width:auto;min-width:170px">${[['','Todos los proveedores']].concat(S.providers.slice().sort((a,b)=>a.name.localeCompare(b.name,'es')).map(x=>[x.id,x.name])).map(x=>`<option value="${esc(x[0])}" ${totProv===x[0]?'selected':''}>${esc(x[1])}</option>`).join('')}</select></div>`;
-    h+=`<section class="panel"><div class="tablewrap"><table><thead><tr><th>Servicio</th><th>Trabajo</th><th>Proveedor</th><th class="num">Costo</th><th class="num">Precio · margen</th><th>Pago</th><th>Recepción</th><th></th></tr></thead><tbody id="totBody">${totRowsHTML()}</tbody></table></div></section>`;
+    h+=`<section class="panel"><div class="tablewrap"><table><thead><tr><th>N° de orden</th><th>Trabajo</th><th>Proveedor</th><th class="num">Costo</th><th class="num">Precio · margen</th><th>Pago</th><th>Recepción</th><th></th></tr></thead><tbody id="totBody">${totRowsHTML()}</tbody></table></div></section>`;
     h+=totProvSummary();
   }
   return h;
@@ -5547,6 +5636,7 @@ const A={
   hideCodeNotice:()=>{M.codeNotice=false;saveMaster();render()},
   shopNew:()=>shopModal(),shopPerms:d=>shopModal(d.id),
   legal:d=>legalModal(d.k),
+  svcAdd:d=>svcAddLine(d.id,d.k),svcDelLine:d=>svcDelLine(d.id,d.k,num(d.i)),
   admHome:()=>admHome(),
   admGo:d=>{if(d.f)sbs.f=d.f;if(d.q!=null){sbs.q=d.q;sbs.f='todos'}go(d.v)},
   admRefresh:async()=>{try{if(CLOUD){await cloudRefreshShops();admU.list=null}}catch(e){toast('No se pudo actualizar ('+cloudErr(e)+')');return}render();toast('Datos actualizados')},
