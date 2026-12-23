@@ -87,6 +87,18 @@ aislamiento entre talleres, bloqueo/vencimiento, alta de cuentas y que no se pue
   Se hizo contra **un simulador local de Firebase que aplica las mismas reglas**, porque desde el entorno de desarrollo no hay conexión a Internet.
 - **No probado**: contra un proyecto real de Firebase (ni el SDK real, ni la sintaxis de `firestore.rules` en el motor de Google, ni los correos reales). Por eso incluí `tests/rules.test.js` y la lista de arriba: **ejecútalos una vez** antes de usar datos reales.
 
+## Recuperación de contraseña («¿Olvidaste tu contraseña?»)
+En modo nube la app pide a Firebase que envíe un correo (en español) con un enlace de un solo uso (vence en ~1 hora). Tras pedirlo, la pantalla
+explica qué hacer (revisar spam), permite **reenviar** el enlace (cada 30 s) y muestra mensajes claros si algo falla (sin conexión, proveedor
+de correo/contraseña desactivado, demasiados intentos). Por seguridad nunca revela si un correo tiene cuenta.
+- **Funciona sin configurar nada**: el enlace abre la página de Firebase y allí se crea la contraseña.
+- **Opcional (recomendado)** para que el cambio se haga dentro de esta app: Firebase → *Authentication* → *Plantillas* → *Restablecimiento de contraseña* →
+  lápiz → **idioma: Español** y **Personalizar URL de acción** → escribe la dirección de tu sitio (p. ej. `https://tu-sitio.netlify.app/`). La app reconoce
+  `?mode=resetPassword&oobCode=…`, muestra «Crea tu nueva contraseña» y, al terminar, te lleva a ingresar con tu correo ya escrito. El dominio debe estar en *Dominios autorizados*.
+- Si el correo no llega: revisa spam; en *Plantillas* verifica el remitente; confirma que *Correo electrónico/contraseña* esté habilitado; espera unos minutos si Firebase limitó los envíos.
+- Quien entra solo con Google no tiene contraseña: puede usar «Continuar con Google» o definir una con este mismo enlace.
+- El administrador usa el mismo procedimiento (el correo llega a su Gmail). En modo local se usa la **clave de recuperación** (XXXX-XXXX-XXXX-XXXX) que se muestra al activar la cuenta.
+
 ## Si algo falla
 | Mensaje | Causa probable |
 |---|---|
@@ -95,4 +107,6 @@ aislamiento entre talleres, bloqueo/vencimiento, alta de cuentas y que no se pue
 | “Falta configurar adminEmail” | `adminEmail` sigue con el valor de ejemplo. |
 | No llega el correo de confirmación | Revisa spam; en *Authentication → Plantillas* verifica el remitente; reenvía desde la pantalla. |
 | `auth/unauthorized-domain` / enlaces rotos | Agrega tu dominio en *Dominios autorizados* (paso 8). |
+| Recuperar contraseña: «no está activado en Firebase» | Activa *Correo electrónico/contraseña* (paso 2). |
+| Recuperar contraseña: el correo no llega | Revisa spam, el remitente en *Plantillas* y espera unos minutos si hubo muchos intentos. |
 | La app abre en “modo local” | `firebase-config.js` no se cargó o `apiKey` sigue como `PEGA_AQUI…`. |

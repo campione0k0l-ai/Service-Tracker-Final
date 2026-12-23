@@ -788,9 +788,10 @@ function render(){
   if(CLOUD&&cloud.loading){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML='<div class="authcard"><h1>Service Tracker</h1><p>'+esc(cloud.error||'Conectando…')+'</p></div>';return}
   if(CLOUD&&authMode==='verify'&&cloud.pending){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=verifyHTML();return}
   if(CLOUD&&cloud.payOnly){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=accessHTML(shopAccess(cloud.payOnly.rec),cloud.payOnly.rec);return}
+  if(CLOUD&&authMode==='reset'&&cloud.reset){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=resetHTML();return}
   if(!M.admin){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=setupHTML();return}
   const u=me();
-  if(!u){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=authMode==='recover'?recoverHTML():authMode==='signup'?signupHTML():loginHTML();return}
+  if(!u){appEl.hidden=true;authEl.hidden=false;authEl.innerHTML=authMode==='recover'?recoverHTML():(authMode==='recoverSent'&&CLOUD)?recoverSentHTML():authMode==='signup'?signupHTML():loginHTML();return}
   const NV=admMode()?ADM_NAV:NAV;
   if(admMode()){if(!ADM_VIEWS.includes(view))view='adminHome'}
   else if(ADM_VIEWS.includes(view))view='resumen';
@@ -4062,7 +4063,7 @@ async function cloudAdminInit(user){
 }
 async function cloudBoot(){
   await loadFirebase();
-  fbApp=firebase.initializeApp(FBCFG);fauth=firebase.auth();fdb=firebase.firestore();
+  fbApp=firebase.initializeApp(FBCFG);fauth=firebase.auth();try{fauth.languageCode='es'}catch(e){}fdb=firebase.firestore();
   cloud.clientId=uid();
   let pub=null;
   try{const p=await fdb.doc('config/public').get();pub=p.exists?p.data():null}
@@ -4083,7 +4084,7 @@ async function cloudLogout(){
   setSession(null);closeShop();closeDlg();render();
 }
 /* --- pantallas y acciones de acceso (nube) --- */
-function cloudRecoverHTML(){return `<form class="authcard" id="recoverForm" novalidate><h1>Recuperar acceso</h1><p>Escribe tu correo y te enviaremos un enlace para crear una nueva contraseña.</p>${fld('Correo electrónico','email','','email','autocomplete="email" autocapitalize="none"')}<button class="btn primary" type="submit">Enviar enlace</button><button type="button" class="btn ghost" data-act="showLogin">Volver</button></form>`}
+function cloudRecoverHTML(){return `<form class="authcard" id="recoverForm" novalidate><h1>Recuperar acceso</h1><p>Escribe tu correo y te enviaremos un enlace para crear una nueva contraseña.</p>${fld('Correo electrónico','email',cloud.recEmail||'','email','autocomplete="email" autocapitalize="none"')}<button class="btn primary" type="submit">Enviar enlace</button><button type="button" class="btn ghost" data-act="showLogin">Volver</button></form>`}
 function verifyHTML(){return `<div class="authcard"><h1>Confirma tu correo</h1><p>Enviamos un enlace de confirmación a <b>${esc(ADMIN_EMAIL)}</b>. Ábrelo (revisa también la carpeta de spam) y luego pulsa el botón. Es un paso único que protege la cuenta de administrador.</p><button class="btn primary" data-act="cloudVerified">Ya confirmé mi correo</button><button class="btn ghost" data-act="cloudResend">Reenviar correo</button><button class="btn ghost" data-act="cloudCancelSetup">Cancelar</button></div>`}
 async function cloudLogin(f){
   const code=normCode(f.elements.code.value),em=f.elements.email.value.trim().toLowerCase(),pw=f.elements.pw.value;
@@ -4106,12 +4107,88 @@ async function cloudLogin(f){
   throttleOk('login:'+em);throttleOk('login:*');
   authMode='login';view=meId==='__admin__'?'adminHome':'resumen';logAct('Inició sesión');save();render();
 }
+/* ---------- Recuperar contraseña (nube) ----------
+   1) «¿Olvidaste tu contraseña?» → Firebase envía un correo (en español) con un enlace de un solo uso.
+   2) El enlace abre la página de Firebase, o esta misma app si en Authentication → Plantillas se pone la URL del sitio como
+      «URL de acción»; la app reconoce ?mode=resetPassword&oobCode=… y muestra su propio formulario de nueva contraseña. */
+const cloudClearResetUrl=()=>{try{history.replaceState(null,'',location.pathname)}catch(e){}};
+function cloudResetParams(){
+  try{const q=new URLSearchParams(location.search);if(q.get('mode')==='resetPassword'&&q.get('oobCode'))return {code:q.get('oobCode')}}catch(e){}
+  return null;
+}
+async function cloudCheckReset(){
+  if(!cloud.reset||cloud.reset.state!=='checking')return;
+  try{if(meId){await cloudLogout();authMode='reset'}}catch(e){}
+  try{cloud.reset.email=await fauth.verifyPasswordResetCode(cloud.reset.code);cloud.reset.state='ok'}
+  catch(e){cloud.reset.state=(e&&e.code==='auth/expired-action-code')?'expired':'bad'}
+  render();
+}
+function resetHTML(){
+  const r=cloud.reset||{};
+  if(r.state==='checking')return '<div class="authcard"><h1>Verificando el enlace…</h1><p>Un momento, estamos comprobando tu enlace de recuperación.</p></div>';
+  if(r.state!=='ok')return `<div class="authcard"><h1>Enlace no válido</h1><p>${r.state==='expired'?'Este enlace ya venció.':'Este enlace ya se usó o no es válido.'} Los enlaces de recuperación funcionan una sola vez y duran aproximadamente una hora.</p><button class="btn primary" data-act="showRecover">Pedir un enlace nuevo</button><button class="btn ghost" data-act="showLogin">Volver a ingresar</button></div>`;
+  return `<form class="authcard" id="resetForm" novalidate><h1>Crea tu nueva contraseña</h1><p>Cuenta: <b>${esc(r.email)}</b></p>${fld('Nueva contraseña (mínimo 6)','pw','','password','autocomplete="new-password"')}${fld('Repetir nueva contraseña','pw2','','password','autocomplete="new-password"')}<button class="btn primary" type="submit">Guardar nueva contraseña</button><button type="button" class="btn ghost" data-act="showLogin">Cancelar</button></form>`;
+}
+async function cloudConfirmReset(f){
+  const r=cloud.reset;if(!r||r.state!=='ok')return;
+  const pw=f.elements.pw.value;
+  if(pw.length<6)return toast('La contraseña necesita al menos 6 caracteres');
+  if(pw!==f.elements.pw2.value)return toast('Las contraseñas no coinciden');
+  try{await fauth.confirmPasswordReset(r.code,pw)}
+  catch(e){
+    if(e.code==='auth/weak-password')return toast('La contraseña es muy débil. Usa al menos 6 caracteres.');
+    if(e.code==='auth/expired-action-code'||e.code==='auth/invalid-action-code'){r.state=e.code==='auth/expired-action-code'?'expired':'bad';render();return}
+    if(e.code==='auth/network-request-failed')return toast('No hay conexión con Firebase. Inténtalo otra vez.');
+    return toast('No se pudo cambiar la contraseña ('+cloudErr(e)+')');
+  }
+  const em=r.email;cloud.reset=null;cloudClearResetUrl();authMode='login';render();
+  const el=$('#loginForm [name=email]');if(el)el.value=em;
+  toast('Contraseña actualizada. Ya puedes ingresar con tu nueva contraseña.');
+}
+async function cloudSendReset(em){
+  const web=/^https?:$/.test(location.protocol),url=location.origin+location.pathname.replace(/index\.html$/,'');
+  try{
+    try{await (web?fauth.sendPasswordResetEmail(em,{url,handleCodeInApp:false}):fauth.sendPasswordResetEmail(em))}
+    catch(e){if(web&&e&&/auth\/(unauthorized-continue-uri|invalid-continue-uri|missing-continue-uri)/.test(e.code||''))await fauth.sendPasswordResetEmail(em);else throw e}
+    return {ok:true};
+  }catch(e){
+    const c=e&&e.code;
+    if(c==='auth/user-not-found')return {ok:true};                    // no se revela si el correo existe
+    const m={'auth/invalid-email':'Escribe un correo válido.',
+      'auth/too-many-requests':'Hay demasiadas solicitudes. Espera unos minutos e inténtalo de nuevo.',
+      'auth/network-request-failed':'No hay conexión con Firebase. Revisa tu internet e inténtalo otra vez.',
+      'auth/operation-not-allowed':'El acceso con correo y contraseña no está activado en Firebase (Authentication → Sign-in method).'}[c];
+    return {ok:false,msg:m||('No se pudo enviar el correo ('+cloudErr(e)+'). Inténtalo de nuevo.')};
+  }
+}
+function recoverSentHTML(){
+  const left=Math.max(0,Math.ceil(((cloud.recAt||0)+30000-Date.now())/1000));
+  return `<div class="authcard"><h1>Revisa tu correo</h1><p>Si <b>${esc(cloud.recEmail||'')}</b> tiene una cuenta, le enviamos un enlace para crear una nueva contraseña. Puede tardar unos minutos.</p><ul class="hint" style="text-align:left;margin:8px 0 12px;padding-left:18px"><li>Revisa también la carpeta de <b>spam</b> o correo no deseado.</li><li>El enlace sirve una sola vez y vence en aproximadamente una hora.</li><li>Si siempre entras con Google, no tienes contraseña: usa «Continuar con Google».</li></ul><button class="btn primary" id="recResend" data-act="recoverResend" ${left>0?'disabled':''}>${left>0?'Reenviar enlace ('+left+' s)':'Reenviar enlace'}</button><button class="btn ghost" data-act="showLogin">Volver a ingresar</button></div>`;
+}
+function cloudRecTimer(){
+  clearInterval(cloud.recTimer);
+  cloud.recTimer=setInterval(()=>{
+    const b=$('#recResend');if(!b||authMode!=='recoverSent'){clearInterval(cloud.recTimer);return}
+    const left=Math.max(0,Math.ceil(((cloud.recAt||0)+30000-Date.now())/1000));
+    b.disabled=left>0;b.textContent=left>0?'Reenviar enlace ('+left+' s)':'Reenviar enlace';
+    if(!left)clearInterval(cloud.recTimer);
+  },1000);
+}
+async function cloudResend(){
+  const em=cloud.recEmail;if(!em)return;
+  if(Date.now()-(cloud.recAt||0)<30000)return;
+  const r=await cloudSendReset(em);
+  if(!r.ok)return toast(r.msg);
+  cloud.recAt=Date.now();render();cloudRecTimer();toast('Enlace reenviado a '+em);
+}
 async function cloudRecover(f){
   const em=f.elements.email.value.trim().toLowerCase();
   if(!isEmail(em))return toast('Escribe tu correo electrónico');
   const wait=throttleLeft('rec:*');if(wait>0)return toast('Demasiados intentos. Espera '+wait+' segundos');
-  try{await fauth.sendPasswordResetEmail(em)}catch(e){if(e.code==='auth/invalid-email')return toast('Escribe un correo válido');throttleFail('rec:*')}
-  toast('Si ese correo tiene una cuenta, le enviamos un enlace para crear una nueva contraseña.');authMode='login';render();
+  const btn=f.querySelector('button[type=submit]');if(btn){btn.disabled=true;btn.textContent='Enviando…'}
+  const r=await cloudSendReset(em);
+  if(!r.ok){throttleFail('rec:*');if(btn){btn.disabled=false;btn.textContent='Enviar enlace'}return toast(r.msg)}
+  cloud.recEmail=em;cloud.recAt=Date.now();authMode='recoverSent';render();cloudRecTimer();
 }
 async function cloudSignup(f){
   const g=n=>f.elements[n].value.trim();
@@ -5120,7 +5197,7 @@ function vSistema(){
   h+=`<section class="panel sec"><h3>Plan y cobros</h3><div class="kv"><span>Precio mensual<b>${num(b.price)>0?esc(usd(b.price)):'—'}</b></span><span>Prueba gratis<b>${trialDays()} días</b></span><span>Contacto de pagos<b style="font-size:15px">${esc(b.contact||'—')}</b></span></div><div class="inl" style="margin-top:10px"><button class="btn primary" data-act="subConfig">Editar plan y datos de pago</button><button class="btn" data-act="admGo" data-v="suscripciones">Ir a Suscripciones</button></div></section>`;
   h+=`<section class="panel sec"><h3>Tasa del día</h3><p class="hint">Aplica la tasa del día a todos los talleres a la vez.</p><div class="inl"><button class="btn" data-act="rateAll">Aplicar la tasa a todos</button></div></section>`;
   h+=`<section class="panel sec"><h3>Respaldos</h3><p class="hint">Descarga una copia de todos los talleres o restaura desde un archivo. Hazlo con regularidad y guárdalo fuera de la app.</p><div class="inl"><button class="btn" data-act="backupEverything">Respaldo de todos los talleres</button><button class="btn" data-act="restoreAllPick">Restaurar todos</button><input type="file" id="restoreAllFile" accept=".json,application/json" hidden>${lstBtns('subs')}</div></section>`;
-  h+=`<section class="panel sec"><h3>Estado del servicio</h3><div class="kv"><span>Modo<b style="font-size:16px">${CLOUD?'Nube (Firebase)':'Local (este navegador)'}</b></span><span>Talleres<b>${M.shops.length}</b></span>${CLOUD?`<span>Pagos por verificar<b>${(cloud.pays||[]).filter(x=>x.status==='pendiente').length}</b></span>`:''}<span>Versión de términos<b style="font-size:16px">${esc(LEGAL_VER)}</b></span></div><div class="hint" style="margin-top:8px">Administrador: ${esc((M.admin&&M.admin.email)||ADMIN_EMAIL||'')}${CLOUD&&pid?' · Proyecto Firebase: <span class="code">'+esc(pid)+'</span>':''}</div>${CLOUD&&pid?`<div class="inl" style="margin-top:10px;flex-wrap:wrap"><a class="btn" href="${base}/authentication/users" target="_blank" rel="noopener">Cuentas (Authentication)</a><a class="btn" href="${base}/firestore/data" target="_blank" rel="noopener">Base de datos (Firestore)</a><a class="btn" href="${base}/firestore/rules" target="_blank" rel="noopener">Reglas de seguridad</a><a class="btn" href="${base}/usage" target="_blank" rel="noopener">Uso y cuotas</a></div>`:''}</section>`;
+  h+=`<section class="panel sec"><h3>Estado del servicio</h3><div class="kv"><span>Modo<b style="font-size:16px">${CLOUD?'Nube (Firebase)':'Local (este navegador)'}</b></span><span>Talleres<b>${M.shops.length}</b></span>${CLOUD?`<span>Pagos por verificar<b>${(cloud.pays||[]).filter(x=>x.status==='pendiente').length}</b></span>`:''}<span>Versión de términos<b style="font-size:16px">${esc(LEGAL_VER)}</b></span></div><div class="hint" style="margin-top:8px">Administrador: ${esc((M.admin&&M.admin.email)||ADMIN_EMAIL||'')}${CLOUD&&pid?' · Proyecto Firebase: <span class="code">'+esc(pid)+'</span>':''}</div>${CLOUD&&pid?`<div class="inl" style="margin-top:10px;flex-wrap:wrap"><a class="btn" href="${base}/authentication/users" target="_blank" rel="noopener">Cuentas (Authentication)</a><a class="btn" href="${base}/firestore/data" target="_blank" rel="noopener">Base de datos (Firestore)</a><a class="btn" href="${base}/firestore/rules" target="_blank" rel="noopener">Reglas de seguridad</a><a class="btn" href="${base}/usage" target="_blank" rel="noopener">Uso y cuotas</a><a class="btn" href="${base}/authentication/emails" target="_blank" rel="noopener">Plantillas de correo</a></div><p class="hint" style="margin-top:8px">Recuperación de contraseña: en <b>Plantillas de correo → Restablecimiento de contraseña</b> pon el idioma en español y, si quieres que el cambio se haga dentro de esta app, edita «URL de acción» y escribe la dirección de tu sitio.</p>`:''}</section>`;
   h+=`<section class="panel sec"><h3>Legal y cuenta</h3><div class="inl" style="flex-wrap:wrap"><button class="btn" data-act="legal" data-k="terms">Ver Términos y Condiciones</button><button class="btn" data-act="legal" data-k="privacy">Ver Política de Privacidad</button><button class="btn" data-act="myAccount">Mi cuenta (contraseña y datos)</button></div></section>`;
   return h;
 }
@@ -5611,8 +5688,9 @@ const A={
   rateModal,
   delRate:d=>{S.rates=S.rates.filter(r=>r.date!==d.date);save();render();rateModal()},
   fetchRate:()=>{if(!need('rate.edit'))return;fetchRate(true)},
-  showRecover:()=>{authMode='recover';render()},
-  showLogin:()=>{authMode='login';render()},
+  showRecover:()=>{const el=$('#loginForm [name=email]');if(el&&el.value&&CLOUD)cloud.recEmail=el.value.trim().toLowerCase();if(cloud.reset){cloud.reset=null;cloudClearResetUrl()}authMode='recover';render()},
+  showLogin:()=>{clearInterval(cloud.recTimer);if(cloud.reset){cloud.reset=null;cloudClearResetUrl()}authMode='login';render()},
+  recoverResend:()=>cloudResend(),
   showSignup:()=>{authMode='signup';render()},
   signupContinue:()=>{authMode='login';pendingSignup=null;render()},
   copyKey:()=>copy(pendingKey||'','Clave copiada'),
@@ -5963,6 +6041,7 @@ document.addEventListener('submit',async e=>{
   else if(id==='loginForm'){e.preventDefault();await doLogin(e.target)}
   else if(id==='emailForm'){e.preventDefault();doEmail(e.target)}
   else if(id==='recoverForm'){e.preventDefault();await doRecover(e.target)}
+  else if(id==='resetForm'){e.preventDefault();await cloudConfirmReset(e.target)}
   else if(id==='signupForm'){e.preventDefault();await doSignup(e.target)}
   else if(id==='passForm'){e.preventDefault();await doPass(e.target)}
   else if(id==='keyForm'){e.preventDefault();await doKey(e.target)}
@@ -6004,7 +6083,8 @@ try{window.addEventListener&&window.addEventListener('storage',e=>{
 })}catch(e){}
 if(CLOUD){
   cloud.loading=true;render();
-  cloudBoot().then(()=>{cloud.loading=false;render()}).catch(e=>{cloud.loading=true;cloud.error='No se pudo conectar con Firebase: '+cloudErr(e)+'. Revisa firebase-config.js y las reglas de Firestore.';render()});
+  {const rp=cloudResetParams();if(rp){cloud.reset={code:rp.code,email:'',state:'checking'};authMode='reset'}}
+  cloudBoot().then(()=>{cloud.loading=false;render();cloudCheckReset()}).catch(e=>{cloud.loading=true;cloud.error='No se pudo conectar con Firebase: '+cloudErr(e)+'. Revisa firebase-config.js y las reglas de Firestore.';render()});
 }else{bootStore();render()}
 })();
 </script>
